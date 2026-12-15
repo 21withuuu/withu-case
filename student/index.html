@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.poesis.kr; worker-src 'self'; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://api.poesis.kr https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>위드유 사례관리 프로그램 v1</title>
 <style>
 :root{--purple:#A764A9;--pink:#DDB6D5;--bg:#faf7fb;--ink:#2b2430;--line:#e5d9e8}
@@ -40,7 +40,7 @@ body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{dis
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v11 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v12 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -258,6 +258,69 @@ async function doRecover(){
  else if(newPw){vaultMeta.pwWrap=await wrapMaster(id+':'+newPw);await encryptSave();alert('새 비밀번호로 바꿨어요.')}
  render()}
 async function logout(){await encryptSave();currentUser=null;masterKey=null;vaultMeta=null;window._docText='';data={students:[sample()],cur:0,tab:'core',org:{type:'학교',name:''}};render()}
+
+let docText='';
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');
+ s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+async function extractDoc(input){
+ const file=input.files[0];if(!file)return;
+ const status=document.getElementById('docStatus');
+ status.textContent='문서를 읽는 중입니다… 처음 한 번은 인식 프로그램을 내려받느라 시간이 걸릴 수 있어요.';
+ try{
+  if(file.type=='application/pdf'||file.name.toLowerCase().endsWith('.pdf')){
+   if(!window.pdfjsLib)await loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+   let text='';
+   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i);
+    const tc=await page.getTextContent();
+    text+=tc.items.map(x=>x.str).join(' ')+'\n'}
+   if(text.trim().length<20)throw new Error('scan-pdf');
+   docText=text;
+  }else if(file.type.startsWith('image/')){
+   if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+   const r=await Tesseract.recognize(file,'kor+eng');
+   docText=r.data.text;
+  }else{
+   docText=await file.text();
+  }
+  document.getElementById('docRaw').value=docText;
+  status.textContent='읽었어요. 아래 내용을 확인·수정한 뒤 자동입력 적용을 눌러 주세요.';
+ }catch(e){
+  status.textContent=e.message=='scan-pdf'
+   ?'스캔된 PDF라 글자가 들어 있지 않아요. 페이지를 이미지로 저장해 첨부해 주세요.'
+   :'문서를 읽지 못했어요. 인터넷 연결을 확인하거나 다른 파일을 첨부해 주세요.'}}
+function pick(text,patterns){for(const p of patterns){const m=text.match(p);if(m)return m[1].trim()}return ''}
+function applyDoc(){
+ const text=document.getElementById('docRaw').value||docText;
+ if(!text.trim())return alert('먼저 문서를 첨부해 읽어 주세요.');
+ const s=st();let filled=[];
+ const name=pick(text,[/성\s*명\s*[:：]?\s*([가-힣]{2,5})/,/이\s*름\s*[:：]?\s*([가-힣]{2,5})/,/대상자\s*[:：]?\s*([가-힣]{2,5})/]);
+ if(name){s.name=name;filled.push('이름')}
+ const birth=pick(text,[/생년월일\s*[:：]?\s*(\d{4})[.\-/년\s]*(\d{1,2})[.\-/월\s]*(\d{1,2})/]);
+ if(birth){const m=text.match(/생년월일\s*[:：]?\s*(\d{4})[.\-/년\s]*(\d{1,2})[.\-/월\s]*(\d{1,2})/);
+  s.birth=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');filled.push('생년월일')}
+ const phone=text.match(/01[0-9][-\s]?\d{3,4}[-\s]?\d{4}/);
+ if(phone){s.phone=phone[0].replace(/\s/g,'-');filled.push('전화번호')}
+ if(/성별\s*[:：]?\s*여/.test(text)){s.gender='여';filled.push('성별')}
+ else if(/성별\s*[:：]?\s*남/.test(text)){s.gender='남';filled.push('성별')}
+ const addr=pick(text,[/주\s*소\s*[:：]?\s*([^\n]{5,60})/,/거주지\s*[:：]?\s*([^\n]{5,60})/]);
+ if(addr){s.address=addr;filled.push('거주지')}
+ const goal=pick(text,[/지원\s*목표\s*[:：]?\s*([^\n]{2,120})/,/의뢰\s*사유\s*[:：]?\s*([^\n]{2,200})/,/신청\s*사유\s*[:：]?\s*([^\n]{2,200})/]);
+ if(goal){s.goal=goal;filled.push('지원 목표')}
+ const res=pick(text,[/연계\s*자원\s*[:：]?\s*([^\n]{2,160})/,/이용\s*서비스\s*[:：]?\s*([^\n]{2,160})/,/현재\s*지원\s*[:：]?\s*([^\n]{2,160})/]);
+ if(res){s.resources=res;filled.push('연계 자원')}
+ // 사정 영역: 문서에 지원 내용이 있으면 체크리스트에 반영
+ const areas=planOf(s);
+ areas.forEach(([title],i)=>{
+  const key=title.replace(/사항|계획|지원/g,'').slice(0,4);
+  const lines=text.split('\n').filter(l=>l.includes(key)&&l.trim().length>6);
+  if(lines.length&&!s.plan[i].content){s.plan[i].content=lines[0].trim().slice(0,200);
+   if(!filled.includes('사정 체크리스트'))filled.push('사정 체크리스트')}});
+ save();
+ alert(filled.length?filled.join(', ')+' 항목을 채웠어요. 내용을 확인하고 필요한 부분은 직접 수정해 주세요.'
+  :'자동으로 찾은 항목이 없어요. 읽은 내용을 보고 직접 입력해 주세요.')}
+
 function render(){
  const lic=license();
  const side=document.getElementById('side');if(side)side.style.display=(lic.ok&&currentUser)?'':'none';
@@ -286,7 +349,14 @@ function render(){
  document.getElementById('tabs').innerHTML=TABS.map(t=>`<button class="${data.tab==t[0]?'on':''}" onclick="data.tab='${t[0]}';save()">${t[1]}</button>`).join('')+'<button onclick="manualSave()">저장</button><button onclick="logout()">로그아웃</button>';
  document.getElementById('tabs').dataset.x=TABS.map(t=>`<button class="${data.tab==t[0]?'on':''}" onclick="data.tab='${t[0]}';save()">${t[1]}</button>`).join('');
  const v=document.getElementById('view'),s=st();
- if(data.tab=='core')v.innerHTML=`<div class="card"><h2>대상자 인적사항 (이력카드)</h2><div class="grid">
+ if(data.tab=='core')v.innerHTML=`<div class="card noprint"><h2>문서 자동입력</h2>
+ <p class="note">신청서·기관 의뢰서 이미지나 PDF를 첨부하면 글자를 읽어 아래 코어 기록에 자동으로 채웁니다. 직접 입력해도 됩니다. 읽은 내용은 이 컴퓨터 안에서만 처리됩니다.</p>
+ <input type="file" accept="image/*,.pdf,.txt" onchange="extractDoc(this)">
+ <p class="note" id="docStatus"></p>
+ <label>읽은 내용 (확인·수정 가능)</label>
+ <textarea id="docRaw" placeholder="문서를 첨부하면 읽은 내용이 여기 표시됩니다. 틀린 부분은 고친 뒤 적용하세요."></textarea>
+ <p><button onclick="applyDoc()">자동입력 적용</button></p></div>
+ <div class="card"><h2>대상자 인적사항 (이력카드)</h2><div class="grid">
  ${f('이름 또는 가명','name')}${f(isSchool()?'학년':'연령·학년','grade')}${f(isSchool()?'반':'소속·그룹','cls')}${f('보호자','guardian')}<div><label>생년월일</label><input type="date" value="${esc(s.birth||'')}" onchange="set('birth',this.value)"></div><div><label>성별</label><select onchange="set('gender',this.value)"><option value="">선택</option>${['여','남','기타'].map(x=>`<option ${s.gender==x?'selected':''}>${x}</option>`).join('')}</select></div>${f('전화번호 (대상자·보호자)','phone')}<div><label>거주지 (도로명·지번 통합검색)</label><input value="${esc(s.address||'')}" placeholder="주소 검색 버튼 또는 직접 입력" onchange="set('address',this.value)"><button type="button" class="sub" style="margin-top:6px" onclick="searchAddress()">주소 검색</button></div></div>
  <label>지원 구분</label>${['통합지원','기초학력','느린학습자'].map(x=>`<label class="chk"><input type="checkbox" ${s.support.includes(x)?'checked':''} onchange="toggleSupport('${x}',this.checked)">${x}</label>`).join('')}
  <label>지원 목표</label><textarea onchange="set('goal',this.value)">${esc(s.goal)}</textarea>
