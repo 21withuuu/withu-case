@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.poesis.kr"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>위드유 사례관리 프로그램 일반인 버전</title>
+<style>
+:root{--purple:#A764A9;--pink:#DDB6D5;--bg:#faf7fb;--ink:#2b2430;--line:#e5d9e8}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Malgun Gothic',sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--purple);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}header span{font-size:12px;opacity:.9}
+main{display:grid;grid-template-columns:260px 1fr;gap:14px;padding:14px;max-width:1280px;margin:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:15px;margin:0 0 12px;color:var(--purple)}label{font-size:12px;display:block;margin:8px 0 3px;color:#666}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
+textarea{min-height:64px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{background:var(--purple);color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:14px}
+button.sub{background:#fff;color:var(--purple);border:1px solid var(--purple)}
+.student{padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+.student.on{background:#f6ecf7;border-color:var(--purple)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.tabs button.on{background:var(--purple);color:#fff}
+.tl{border-left:3px solid var(--pink);padding-left:16px}
+.tl div{position:relative;margin-bottom:14px}
+.tl div:before{content:'';position:absolute;left:-22px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--purple)}
+.tl b{font-size:13px}.tl p{margin:3px 0;font-size:14px}.tag{font-size:11px;background:#f6ecf7;border-radius:99px;padding:2px 8px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}.chk input{width:auto}
+pre{white-space:pre-wrap;background:#fbf8fc;border:1px solid var(--line);border-radius:8px;padding:14px;font-size:14px;line-height:1.7}
+.note{font-size:12px;color:#888}
+.doc{background:#fbf8fc;border:1px solid var(--line);border-radius:8px;padding:18px;font-size:14px;line-height:1.8}
+.doc h3{text-align:center;font-size:17px;margin:4px 0 14px}
+.doc table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.doc th,.doc td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+.doc th{background:#f6ecf7;width:150px}
+.doc .sec{font-weight:700;margin-top:14px}
+@media print{body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
+.signline{border-bottom:1px solid #999;display:inline-block;min-width:180px}
+@media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
+.doc table,.doc tbody,.doc tr,.doc td{display:block;width:100%}
+.doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
+.doc th{display:none}.doc td{border:0;padding:4px 2px}}
+</style></head><body>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v6 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<main>
+<aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
+<button onclick="addStudent()">+ 대상자 추가</button>
+<p class="note">샘플 대상자는 가상 인물입니다. 실제 정보는 동의서 확인 후 입력하세요.</p>
+<button class="sub" onclick="exportData()">백업 파일 내보내기</button>
+<p><label class="sub" style="display:inline-block;border:1px solid var(--purple);color:var(--purple);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px">백업 불러오기<input type="file" accept=".json" style="display:none" onchange="importData(this)"></label></p>
+<p><button class="sub" onclick="deleteStudent()">선택 대상자 삭제</button></p></div></aside>
+<section>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</section></main>
+<script>
+const KEY='withu-case-adult-v1';
+let data={students:[sample()],cur:0,tab:'core',org:{type:'학교',name:''}};
+if(!data.org)data.org={type:'학교',name:''};
+function isSchool(){return data.org.type=='학교'}
+function personWord(){return isSchool()?'학생':'이용자'}
+function sample(){return{name:'샘플 사례자 (가상)',group:'청소년부모',cls:'',guardian:'',phone:'',birth:'2007-05-01',gender:'여',support:['긴급지원','주거','양육'],goal:'안정적인 주거에서 자녀를 양육하며 학업을 이어가기',resources:'청소년부모 지원기관, 어린이집',basic:'양육 경험 부족, 주거 불안정',programs:'부모교육, 양육 코칭 참여 중',feedback:'아이 맡길 곳과 학업 복귀 희망',change:'어린이집 입소, 임시주거 확보',future:'임대주택 신청과 학업 계획 점검 필요',consent:{collect:true,share:false,photo:false,date:'2026-12-16'},
+timeline:[{date:'2026-12-02',type:'상담',text:'양육 상담. 어린이집 입소 일정과 준비물 확인.'},{date:'2026-12-09',type:'회의',text:'사례사정회의. 주거·생계·양육 지원 계획 수립.'},{date:'2026-12-16',type:'프로그램',text:'부모교육 참여. 영유아 발달 단계 이해.'}]}}
+function save(){if(readOnly){alert('라이선스 만료로 읽기 전용입니다. 갱신 후 수정할 수 있어요.');render();return}encryptSave();render()}
+const PLANS={
+'아동·청소년':[['긴급지원사항','예: 결식·방임 우려, 긴급 돌봄 연계'],['주거·생활환경','예: 주거환경 개선, 공부방·생활용품 지원'],['생계지원계획','예: 급식·간식, 학용품·교통비 지원'],['돌봄·보호계획','예: 방과후 돌봄, 지역아동센터 연계'],['지원자원 탐색 및 개발','예: 학교·복지관·후원기관 연계'],['학습·정서지원계획','예: 기초학력, 상담, 사회정서 프로그램'],['기타','예: 의료·치료, 보호자 상담 연계'],['지원 리스크','예: 보호자 비협조, 중단 위험']],
+'자립준비청년':[['긴급지원사항','예: 퇴소 직후 주거·생계 긴급 지원'],['주거지원계획','예: 자립지원주택, 임대주택 신청 단계'],['생계지원계획','예: 자립수당, 긴급생계지원, 장학금'],['일상생활·관계지원','예: 생활관리, 멘토·지지체계 연결'],['지원자원 탐색 및 개발','예: 자립지원기관, 후원·민간자원'],['교육·취업지원계획','예: 진학, 자격증, 취업·인턴십 연계'],['기타','예: 채무·계약·법률 상담'],['지원 리스크','예: 연락 두절, 주거 불안정']],
+'정신건강':[['긴급지원사항','예: 위기 상황, 긴급 진료·상담 연계'],['주거·생활지원','예: 주거 유지, 생활관리 지원'],['생계지원계획','예: 수급·장애연금, 의료비 지원'],['치료·재활지원계획','예: 진료·복약 관리, 재활 프로그램'],['지원자원 탐색 및 개발','예: 정신건강복지센터, 병원, 가족모임'],['사회복귀·취업지원','예: 직업재활, 사회기술 훈련'],['기타','예: 가족 상담, 법률·후견 상담'],['지원 리스크','예: 복약 중단, 재발·위기 신호']],
+'청소년부모':[['긴급지원사항','예: 모텔비용 지급, 응급하우스 입주'],['주거지원계획','예: 임시주거 → LH 임대주택 단계'],['생계지원계획','예: 긴급생계지원, 수급 신청'],['양육지원계획','예: 어린이집, 양육용품·돌봄 지원'],['지원자원 탐색 및 개발','예: 후원기관, 긴급지원예산'],['교육지원계획','예: 학업 복귀, 부모교육, 진로'],['기타','예: 채무·보험·법률 상담'],['지원 리스크','예: 양육 중단 위험, 지원 불가 사유']],
+'성인 일반':[['긴급지원사항','예: 실직·질병으로 인한 긴급 생계 지원'],['주거지원계획','예: 주거비 지원, 임대주택 신청'],['생계지원계획','예: 수급·긴급복지, 민간 생계지원'],['돌봄·건강지원계획','예: 의료·돌봄서비스 연계'],['지원자원 탐색 및 개발','예: 복지관, 후원·지역자원'],['교육·취업지원계획','예: 직업훈련, 취업 연계'],['기타','예: 채무·법률·금융 상담'],['지원 리스크','예: 지원 중단, 건강 악화 위험']]};
+function planOf(s){return PLANS[s.group]||PLANS['성인 일반']}
+const GROUPS={'아동·청소년':{basic:'학습·발달 수행',feedback:'보호자 피드백',guardian:'보호자명',areas:['긴급지원','주거·생활','생계','돌봄·보호','학습·정서','의료·치료']},
+'자립준비청년':{basic:'자립 준비 수준 (주거·경제·일상생활)',feedback:'본인 의견·요청',guardian:'연락 가능한 지지자',areas:['긴급지원','주거','생계','일상생활·관계','교육·취업','법률·계약']},
+'정신건강':{basic:'현재 상태·진료·복약 여부',feedback:'본인·가족 의견',guardian:'가족·보호자명',areas:['긴급지원','주거·생활','생계','치료·재활','사회복귀·취업','가족지원']},
+'청소년부모':{basic:'양육·생활 수준',feedback:'본인 의견·요청',guardian:'자녀명',areas:['긴급지원','주거','생계','양육','교육','법률·채무']},
+'성인 일반':{basic:'생활·건강·경제 수준',feedback:'본인 의견·요청',guardian:'가족·비상연락처',areas:['긴급지원','주거','생계','돌봄·건강','교육·취업','법률·채무']}};
+
+const EXAMPLES={
+'아동·청소년':{goal:'예: 학교 적응과 기초학력 향상, 정서 안정',resources:'예: 지역아동센터 방과후, 학교 상담실',basic:'예: 국어 읽기 가능, 수학 기초 연산 어려움',programs:'예: 주 2회 기초학력 프로그램, 사회정서 집단활동',feedback:'예: 가정에서 숙제 확인이 어렵다고 함',change:'예: 등교 거부 감소, 또래 관계 개선',future:'예: 중학교 진학 전 학습·정서 점검 필요'},
+'자립준비청년':{goal:'예: 주거 안정과 취업 준비, 일상생활 자립',resources:'예: 자립지원기관, 청년 주거지원 사업',basic:'예: 자립수당 수령 중, 요리·가계관리 미숙',programs:'예: 자립역량교육, 자격증 과정 수강 중',feedback:'예: 혼자 사는 외로움과 경제 불안 호소',change:'예: 임대주택 신청 완료, 아르바이트 시작',future:'예: 퇴소 후 6개월 집중 모니터링 필요'},
+'정신건강':{goal:'예: 증상 안정과 일상생활 유지, 사회복귀 준비',resources:'예: 정신건강복지센터, 정기 진료 병원',basic:'예: 월 1회 진료, 복약 유지 중, 수면 불안정',programs:'예: 주간재활 프로그램, 사회기술 훈련',feedback:'예: 가족이 재발 신호에 대한 정보 요청',change:'예: 복약 순응도 향상, 외출 빈도 증가',future:'예: 위기 시 연락 체계와 가족 교육 필요'},
+'청소년부모':{goal:'예: 안정적 양육 환경과 학업·진로 병행',resources:'예: 청소년부모 지원기관, 어린이집',basic:'예: 양육 경험 부족, 주거 불안정',programs:'예: 부모교육, 양육 코칭 참여 중',feedback:'예: 아이 맡길 곳과 학업 복귀 희망',change:'예: 어린이집 입소, 임시주거 확보',future:'예: 임대주택 신청과 학업 계획 점검 필요'},
+'성인 일반':{goal:'예: 생계 안정과 건강 회복, 취업 준비',resources:'예: 복지관 사례관리, 긴급복지 지원',basic:'예: 실직 상태, 만성질환으로 통원 중',programs:'예: 직업훈련 과정, 건강관리 프로그램',feedback:'예: 주거비 부담과 취업 희망 직종 언급',change:'예: 긴급생계지원 수령, 훈련 과정 수료',future:'예: 취업 연계와 주거비 지원 종료 대비 필요'}};
+function exOf(s,k){return (EXAMPLES[s.group]||{})[k]||''}
+
+
+const SAMPLES={
+'아동·청소년':{goal:'학교 적응과 기초학력 향상, 정서 안정',resources:'지역아동센터 방과후, 학교 상담실',basic:'국어 읽기 가능, 수학 기초 연산 어려움',programs:'주 2회 기초학력 프로그램, 사회정서 집단활동',feedback:'가정에서 숙제 확인이 어렵다고 함',change:'등교 거부 감소, 또래 관계 개선',future:'중학교 진학 전 학습·정서 점검 필요'},
+'자립준비청년':{goal:'주거 안정과 취업 준비, 일상생활 자립',resources:'자립지원기관, 청년 주거지원 사업',basic:'자립수당 수령 중, 요리·가계관리 미숙',programs:'자립역량교육, 자격증 과정 수강 중',feedback:'혼자 사는 외로움과 경제 불안 호소',change:'임대주택 신청 완료, 아르바이트 시작',future:'퇴소 후 6개월 집중 모니터링 필요'},
+'정신건강':{goal:'증상 안정과 일상생활 유지, 사회복귀 준비',resources:'정신건강복지센터, 정기 진료 병원',basic:'월 1회 진료, 복약 유지 중, 수면 불안정',programs:'주간재활 프로그램, 사회기술 훈련',feedback:'가족이 재발 신호에 대한 정보 요청',change:'복약 순응도 향상, 외출 빈도 증가',future:'위기 시 연락 체계와 가족 교육 필요'},
+'청소년부모':{goal:'안정적인 주거에서 자녀를 양육하며 학업을 이어가기',resources:'청소년부모 지원기관, 어린이집',basic:'양육 경험 부족, 주거 불안정',programs:'부모교육, 양육 코칭 참여 중',feedback:'아이 맡길 곳과 학업 복귀 희망',change:'어린이집 입소, 임시주거 확보',future:'임대주택 신청과 학업 계획 점검 필요'},
+'성인 일반':{goal:'생계 안정과 건강 회복, 취업 준비',resources:'행정복지센터 도시락 배달 지원, 복지관 사례관리',basic:'실직 상태, 만성질환으로 통원 중',programs:'직업훈련 과정, 건강관리 프로그램',feedback:'주거비 부담과 취업 희망 직종 언급',change:'긴급생계지원 수령, 훈련 과정 수료',future:'취업 연계와 주거비 지원 종료 대비 필요'}};
+const OLD_SAMPLES=['청소년부모 지원기관 상담, 지역 후원기관 연계','임시주거 거주 중, 양육용품 지원 필요','사례관리 상담 주 1회, 양육 지원 프로그램','임대주택 신청 절차 안내를 요청함','긴급 생계지원 후 생활이 안정되기 시작함','임대주택 신청 단계와 어린이집 연계 일정 확인','수업 지시를 듣고 과제 시작하기','지역아동센터 주 3회, 학습종합클리닉 상담 월 1회','국어 읽기 정확도 향상 중, 수학 연산 2단계','기초학력 보충 주 2회, 사회정서교육 17차시','가정에서 읽기 연습을 시작함','지시를 짧게 나누어 제시하면 과제 착수 시간이 줄었음'];
+function isSample(k,v){return OLD_SAMPLES.includes(v)||Object.values(SAMPLES).some(g=>g[k]==v)}
+
+
+const TL_SAMPLES={
+'아동·청소년':[{type:'관찰',text:'수업 시작 후 과제 착수까지 시간이 걸림. 짧은 지시로 나누자 시작함.'},{type:'회의',text:'통합지원 협의회. 기초학력 보충과 정서 지원 병행 결정.'},{type:'상담',text:'보호자 상담. 가정 읽기 연습 방법 안내.'}],
+'자립준비청년':[{type:'상담',text:'퇴소 후 주거 계획 상담. 임대주택 신청 일정 확인.'},{type:'회의',text:'사례회의. 자립수당 사용 계획과 취업 준비 방향 논의.'},{type:'프로그램',text:'자립역량교육 참여. 가계관리 실습 완료.'}],
+'정신건강':[{type:'상담',text:'정기 상담. 수면과 복약 상태 확인, 특이사항 없음.'},{type:'회의',text:'사례회의. 재활 프로그램 참여와 가족 교육 계획 논의.'},{type:'프로그램',text:'주간재활 프로그램 참여. 사회기술 훈련 진행.'}],
+'청소년부모':[{type:'상담',text:'양육 상담. 어린이집 입소 일정과 준비물 확인.'},{type:'회의',text:'사례사정회의. 주거·생계·양육 지원 계획 수립.'},{type:'프로그램',text:'부모교육 참여. 영유아 발달 단계 이해.'}],
+'성인 일반':[{type:'상담',text:'생계 상담. 긴급복지 지원 신청 서류 확인.'},{type:'회의',text:'사례회의. 취업 연계와 주거비 지원 계획 논의.'},{type:'프로그램',text:'직업훈련 과정 참여. 출석 양호.'}]};
+const TL_PLACEHOLDER={'아동·청소년':'예: 짧은 지시로 나누자 과제를 시작함','자립준비청년':'예: 임대주택 신청 서류를 함께 확인함','정신건강':'예: 복약 상태 확인, 수면 양호','청소년부모':'예: 어린이집 입소 서류를 함께 확인함','성인 일반':'예: 긴급복지 신청 서류를 함께 확인함'};
+function isTlSample(text){return ['초기 상담. 주거와 생계 상황 확인.','사례사정회의. 긴급지원과 주거지원 계획 수립.','주거지원 기관 연계 협의.'].includes(text)||Object.values(TL_SAMPLES).flat().some(x=>x.text==text)}
+
+function st(){const s=data.students[data.cur];if(s.cls=='자녀 1명'||s.cls=='위드유 (가상)')s.cls='';if(s.guardian=='자녀명 (가상)'||s.guardian=='자녀 1명 (가상)')s.guardian='';if(!s.plan)s.plan={};if(!s.group||!GROUPS[s.group])s.group='성인 일반';for(let i=0;i<8;i++){if(!s.plan[i])s.plan[i]={content:'',date:''}}return s}
+function setPlan(k,field,v){st().plan[k][field]=v;save()}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+const TABS=[['core','코어 기록'],['timeline','타임라인'],['consent','개인정보 동의서'],['docs','자동 문서화'],['stats','실적 조회'],['help','사용 안내']];
+function renderList(q){q=(q||'').trim();
+ const found=data.students.map((s,i)=>[s,i]).filter(([s])=>!q||s.name.includes(q)||(s.guardian||'').includes(q)||(s.address||'').includes(q)||(s.phone||'').includes(q));
+ document.getElementById('list').innerHTML=found.length?found.map(([s,i])=>`<div class="student ${i==data.cur?'on':''}" onclick="data.cur=${i};save()"><b>${esc(s.name)}</b><br><small>${esc(s.group||'')}${s.cls?' · '+esc(s.cls):''}${s.birth?' · '+esc(s.birth):''}${s.gender?' · '+esc(s.gender):''}${s.address?' · '+esc(s.address):''}</small></div>`).join(''):'<p class="note">검색 결과가 없습니다.</p>'}
+const LIC_PUB={kty:'OKP',crv:'Ed25519',x:'StI7NGz8eDxUhYqFQ8ORqIrTWEWZnH6r3k7GOPoKvNo'};
+function localToday(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+let licCache={key:null,result:null};
+function parseKey(k){const m=(k||'').trim().match(/^WITHU2-([A-Za-z0-9]{2,10})-(\d{8})-([A-Za-z0-9_-]{80,})$/);
+ if(!m)return null;const exp=m[2].slice(0,4)+'-'+m[2].slice(4,6)+'-'+m[2].slice(6,8);
+ return{org:m[1].toUpperCase(),exp,msg:m[1].toUpperCase()+m[2],sig:m[3]}}
+async function verifyKey(k){const p=parseKey(k);if(!p)return null;
+ try{const pub=await crypto.subtle.importKey('jwk',LIC_PUB,{name:'Ed25519'},false,['verify']);
+  const sig=Uint8Array.from(atob(p.sig.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const ok=await crypto.subtle.verify({name:'Ed25519'},pub,sig,new TextEncoder().encode(p.msg));
+  return ok?p:null}catch(e){return null}}
+function license(){const k=localStorage.getItem(KEY+'-license');
+ if(licCache.key===k&&licCache.result)return licCache.result;
+ const p=parseKey(k);
+ if(!p||!licCache.verified)return{ok:false,msg:'라이선스가 없습니다'};
+ const today=localToday();
+ const r={ok:p.exp>=today,org:p.org,exp:p.exp,msg:p.exp>=today?`라이선스 유효 · 기관코드 ${p.org} · 만료 ${p.exp}`:`라이선스 만료 · ${p.exp}`};
+ licCache={key:k,result:r,verified:true};return r}
+async function activate(){const k=document.getElementById('licKey').value.trim();
+ const p=await verifyKey(k);
+ if(!p)return alert('라이선스 키가 올바르지 않습니다. 위드유에서 발급받은 키를 확인해 주세요.');
+ localStorage.setItem(KEY+'-license',k);licCache={key:k,result:null,verified:true};
+ render();alert('라이선스가 등록됐어요. 만료일 '+p.exp)}
+async function initLicense(){const k=localStorage.getItem(KEY+'-license');
+ if(k&&await verifyKey(k))licCache={key:k,result:null,verified:true};
+ render()}
+
+let statPeriod='week',statDate=localToday();
+function statRange(){const d=new Date(statDate+'T00:00:00');let a,b,label;
+ if(statPeriod=='week'){const day=(d.getDay()+6)%7;a=new Date(d);a.setDate(d.getDate()-day);b=new Date(a);b.setDate(a.getDate()+6);label='주간'}
+ else if(statPeriod=='month'){a=new Date(d.getFullYear(),d.getMonth(),1);b=new Date(d.getFullYear(),d.getMonth()+1,0);label='월간'}
+ else if(statPeriod=='quarter'){const q=Math.floor(d.getMonth()/3);a=new Date(d.getFullYear(),q*3,1);b=new Date(d.getFullYear(),q*3+3,0);label=(q+1)+'분기'}
+ else{a=new Date(d.getFullYear(),0,1);b=new Date(d.getFullYear(),11,31);label='연간'}
+ const f=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');return{from:f(a),to:f(b),label}}
+function statRows(){const{from,to}=statRange();const rows=[];
+ data.students.forEach(s=>(s.timeline||[]).forEach(r=>{if(r.date>=from&&r.date<=to)rows.push({name:s.name,date:r.date,cat:r.type||'기타',text:r.text})}));
+ return rows.sort((x,y)=>x.date<y.date?-1:1)}
+function downloadStats(){const{from,to,label}=statRange();const rows=statRows();
+ const cats={};rows.forEach(r=>cats[r.cat]=(cats[r.cat]||0)+1);
+ let csv='﻿구분,건수\n'+Object.entries(cats).map(([c,n])=>`${c},${n}`).join('\n')+'\n\n날짜,대상자,구분,내용\n'+rows.map(r=>[r.date,r.name,r.cat,'"'+(r.text||'').replace(/"/g,'""')+'"'].join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+ a.download=`실적_${label}_${from}_${to}.csv`;a.click()}
+
+
+function searchAddress(){
+ let wrap=document.getElementById('postcodeWrap');
+ if(wrap)wrap.remove();
+ wrap=document.createElement('div');wrap.id='postcodeWrap';
+ wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+ wrap.innerHTML='<div style="background:#fff;width:min(560px,94vw);max-height:88vh;border-radius:12px;overflow:hidden;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #eee"><b>주소 검색 (도로명·지번 통합)</b><button type="button" onclick="document.getElementById(\'postcodeWrap\').remove()">닫기</button></div><div style="padding:12px 14px;display:flex;gap:8px"><input id="addrQ" placeholder="예: 구갈동, 강남서로 8, 용인시 기흥구" style="flex:1"><button type="button" onclick="doAddrSearch()">검색</button></div><div id="addrResults" style="overflow:auto;padding:0 14px 14px"><p class="note">도로명, 지번(구주소), 동 이름으로 검색할 수 있어요.</p></div></div>';
+ document.body.appendChild(wrap);
+ const q=document.getElementById('addrQ');q.focus();
+ q.onkeydown=e=>{if(e.key=='Enter')doAddrSearch()}}
+async function doAddrSearch(){
+ const q=document.getElementById('addrQ').value.trim();
+ const box=document.getElementById('addrResults');
+ if(!q)return;
+ box.innerHTML='<p class="note">검색 중...</p>';
+ try{
+  const res=await fetch('https://api.poesis.kr/post/search.php?q='+encodeURIComponent(q));
+  const data=await res.json();
+  const rows=(data.results||[]).slice(0,30);
+  if(!rows.length){box.innerHTML='<p class="note">검색 결과가 없습니다. 다른 검색어로 시도해 보세요.</p>';return}
+  window._addrRows=rows;
+  box.innerHTML=rows.map((r,i)=>`<div onclick="pickAddress(${i})" style="border:1px solid #e5d9e8;border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:pointer"><b style="color:#A764A9">${r.postcode5}</b><br>도로명 ${esc(r.ko_common)} ${esc(r.ko_doro)}${r.building_name?' ('+esc(r.building_name)+')':''}<br>지번 ${esc(r.ko_common)} ${esc(r.ko_jibeon)}</div>`).join('');
+ }catch(e){box.innerHTML='<p class="note">주소 검색을 불러오지 못했어요. 인터넷 연결을 확인하거나 거주지를 직접 입력해 주세요.</p>'}}
+function pickAddress(i){
+ const r=window._addrRows[i];
+ let addr=r.ko_common+' '+r.ko_doro+(r.building_name?' ('+r.building_name+')':'')+' ('+r.ko_jibeon+')';
+ document.getElementById('postcodeWrap').remove();
+ const detail=prompt('상세주소를 입력하세요 (동·호수 등, 없으면 비워두세요)','');
+ if(detail)addr+=' '+detail;
+ set('address',addr)}""
+
+async function manualSave(){const ok=await encryptSave();if(ok)alert('저장됐어요. 기록은 암호화되어 저장됩니다.')}
+
+let currentUser=null, masterKey=null, vaultMeta=null;
+function dataKey(){return KEY+'-vault-'+currentUser}
+function b64(buf){const u=new Uint8Array(buf);let out='';for(let i=0;i<u.length;i+=32768)out+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(out)}
+function unb64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+async function deriveKey(secret,salt){
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},base,
+  {name:'AES-GCM',length:256},true,['encrypt','decrypt'])}
+async function wrapMaster(secret){
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const k=await deriveKey(secret,salt);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const raw=await crypto.subtle.exportKey('raw',masterKey);
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,raw);
+ return {salt:b64(salt),iv:b64(iv),ct:b64(ct)}}
+async function unwrapMaster(secret,wrap){
+ const k=await deriveKey(secret,unb64(wrap.salt));
+ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(wrap.iv)},k,unb64(wrap.ct));
+ return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},true,['encrypt','decrypt'])}
+let saveQueue=Promise.resolve();
+function encryptSave(){
+ if(!currentUser||!masterKey)return Promise.resolve(false);
+ const snapshot=JSON.stringify(data),user=currentUser,key=masterKey;
+ const meta=JSON.parse(JSON.stringify(vaultMeta));
+ saveQueue=saveQueue.then(async()=>{
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(snapshot));
+  meta.data={iv:b64(iv),ct:b64(ct)};
+  await vaultSet(user,JSON.stringify(meta));
+  if(currentUser==user)vaultMeta=meta;
+  return true;
+ }).catch(e=>{alert('기록을 저장하지 못했어요. 브라우저 저장 공간이 부족할 수 있습니다. 암호화 백업을 내보낸 뒤 오래된 기록 정리를 검토해 주세요.');return false});
+ return saveQueue}
+async function decryptData(){
+ const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vaultMeta.data.iv)},
+  masterKey,unb64(vaultMeta.data.ct));
+ data=JSON.parse(new TextDecoder().decode(pt));
+ if(!data.org)data.org={type:'학교',name:''}}
+function newRecoveryKey(){
+ const bytes=crypto.getRandomValues(new Uint8Array(16));
+ const hex=[...bytes].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+ return hex.match(/.{4}/g).join('-')}
+
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('withu-case-db',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('vaults');
+ r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function vaultGet(id){try{const db=await idb();
+ const v=await new Promise((res,rej)=>{const q=db.transaction('vaults').objectStore('vaults').get(KEY+'-vault-'+id);
+  q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+ if(v)return v}catch(e){}
+ const legacy=localStorage.getItem(KEY+'-vault-'+id);
+ if(legacy){await vaultSet(id,legacy);localStorage.removeItem(KEY+'-vault-'+id);return legacy}
+ return null}
+async function vaultSet(id,val){try{const db=await idb();
+ await new Promise((res,rej)=>{const q=db.transaction('vaults','readwrite').objectStore('vaults').put(val,KEY+'-vault-'+id);
+  q.onsuccess=()=>res();q.onerror=()=>rej(q.error)});return true}
+ catch(e){localStorage.setItem(KEY+'-vault-'+id,val);return true}}
+let readOnly=false;
+function checkReadOnly(){const lic=license();readOnly=!!(lic.exp&&!lic.ok);
+ if(readOnly&&currentUser)alert('라이선스가 만료되어 읽기 전용으로 열립니다. 기록 열람·인쇄·백업은 가능하고, 새 입력과 수정은 라이선스 갱신 후 가능합니다.')}
+
+async function doLogin(create){
+ const id=document.getElementById('loginId').value.trim();
+ const pw=document.getElementById('loginPw').value;
+ if(!id||!pw)return alert('아이디와 비밀번호를 입력해 주세요.');
+ if(!window.crypto||!crypto.subtle)return alert('이 브라우저에서는 암호화를 사용할 수 없어요. 최신 브라우저에서 열어 주세요.');
+ const stored=await vaultGet(id);
+ if(create){
+  if(stored)return alert('이미 있는 아이디예요. 로그인해 주세요.');
+  if(pw.length<8||!/[A-Za-z]/.test(pw)||!/[0-9]/.test(pw))return alert('비밀번호는 영문과 숫자를 포함해 8자 이상으로 정해 주세요.');
+  if(pw===id)return alert('비밀번호는 아이디와 다르게 정해 주세요.');
+  const pw2=prompt('비밀번호를 한 번 더 입력해 주세요.');
+  if(pw2!==pw)return alert('비밀번호 확인이 맞지 않아요.');
+  currentUser=id;
+  masterKey=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  const recovery=newRecoveryKey();
+  vaultMeta={pwWrap:await wrapMaster(id+':'+pw),recWrap:await wrapMaster(id+':'+recovery.replace(/-/g,''))};
+  const legacy=localStorage.getItem(KEY+'-user-'+id)||localStorage.getItem(KEY);
+  data=legacy?JSON.parse(legacy):{students:[sample()],cur:0,tab:'core',org:{type:'학교',name:''}};
+  if(!data.org)data.org={type:'학교',name:''};
+  await encryptSave();
+  localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-user-'+id);
+  render();
+  const recBlob=new Blob(['위드유 사례관리 복구키\n아이디: '+id+'\n복구키: '+recovery+'\n\n비밀번호를 잊으면 이 키로만 기록을 열 수 있습니다. 안전한 곳에 보관하세요.'],{type:'text/plain;charset=utf-8'});
+  const ra=document.createElement('a');ra.href=URL.createObjectURL(recBlob);ra.download='위드유-복구키-'+id+'.txt';ra.click();
+  prompt('아이디를 만들었어요. 복구키 파일을 내려받았고, 아래 키도 따로 적어 보관하세요. 다시 보여주지 않습니다.',recovery);
+ }else{
+  if(!stored)return alert('없는 아이디예요. 처음이면 새 아이디 만들기를 눌러 주세요.');
+  vaultMeta=JSON.parse(stored);currentUser=id;
+  try{masterKey=await unwrapMaster(id+':'+pw,vaultMeta.pwWrap);await decryptData()}
+  catch(e){currentUser=null;masterKey=null;vaultMeta=null;return alert('비밀번호가 맞지 않아요.')}
+  localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-user-'+id);
+  checkReadOnly();render()}}
+async function doRecover(){
+ const id=document.getElementById('loginId').value.trim();
+ const rec=document.getElementById('loginPw').value.trim().toUpperCase().replace(/-/g,'');
+ if(!id||!rec)return alert('아이디와 복구키를 입력해 주세요.');
+ const stored=await vaultGet(id);
+ if(!stored)return alert('없는 아이디예요.');
+ vaultMeta=JSON.parse(stored);currentUser=id;
+ try{masterKey=await unwrapMaster(id+':'+rec,vaultMeta.recWrap);await decryptData()}
+ catch(e){currentUser=null;masterKey=null;vaultMeta=null;return alert('복구키가 맞지 않아요.')}
+ const newPw=prompt('기록을 열었어요. 새 비밀번호를 입력하세요.');
+ if(newPw){vaultMeta.pwWrap=await wrapMaster(id+':'+newPw);await encryptSave();alert('새 비밀번호로 바꿨어요.')}
+ render()}
+async function logout(){await encryptSave();currentUser=null;masterKey=null;vaultMeta=null;data={students:[sample()],cur:0,tab:'core',org:{type:'학교',name:''}};render()}
+function render(){
+ const lic=license();
+ const side=document.getElementById('side');if(side)side.style.display=(lic.ok&&currentUser)?'':'none';
+ if(!lic.ok&&!lic.exp){document.getElementById('org').innerHTML='';
+  document.getElementById('list').innerHTML='';
+  document.getElementById('tabs').innerHTML='';
+  document.getElementById('view').innerHTML=`<div class="card"><h2>라이선스 등록</h2>
+  <p>${lic.msg}. 위드유에서 발급받은 라이선스 키를 입력해 주세요.</p>
+  <label>라이선스 키</label><input id="licKey" placeholder="WITHU-기관코드-만료일-확인코드">
+  <p><button onclick="activate()">라이선스 등록</button></p>
+  <p class="note">기록 데이터는 이 컴퓨터에 그대로 남아 있습니다. 라이선스를 등록하면 다시 사용할 수 있어요.</p></div>`;
+  return}
+ if(!currentUser){document.getElementById('org').innerHTML='';
+  document.getElementById('list').innerHTML='';
+  document.getElementById('tabs').innerHTML='';
+  document.getElementById('view').innerHTML=`<div class="card"><h2>로그인</h2>
+  <p>공용 컴퓨터에서도 아이디별로 기록이 따로 보입니다. 처음 쓰는 분은 아이디와 비밀번호를 정하고 새 아이디 만들기를 눌러 주세요.</p>
+  <label>아이디</label><input id="loginId" autocomplete="username">
+  <label>비밀번호</label><input id="loginPw" type="password" autocomplete="current-password" onkeydown="if(event.key=='Enter')doLogin(false)">
+  <p><button onclick="doLogin(false)">로그인</button> <button class="sub" onclick="doLogin(true)">새 아이디 만들기</button></p>
+  <p><button class="sub" onclick="doRecover()">비밀번호를 잊었어요 (복구키로 열기)</button></p>
+  <p class="note">기록은 비밀번호로 암호화되어 이 컴퓨터에만 저장됩니다. 새 아이디를 만들 때 나오는 복구키를 따로 보관하세요. 복구키로 열 때는 비밀번호 칸에 복구키를 입력합니다.</p></div>`;
+  return}
+ document.getElementById('org').innerHTML=`<p class="note">${license().msg}${readOnly?' · 읽기 전용':''} · 로그인: ${esc(currentUser)}</p><label>기관 유형</label><select onchange="data.org.type=this.value;save()">${['학교','사회복지관','지역아동센터','청소년기관','상담기관','기타 기관'].map(x=>`<option ${data.org.type==x?'selected':''}>${x}</option>`).join('')}</select><label>기관명</label><input value="${esc(data.org.name)}" placeholder="예: 위드유" oninput="data.org.name=this.value" onchange="save()">`;
+ renderList(document.getElementById('search')?document.getElementById('search').value:'');
+ document.getElementById('tabs').innerHTML=TABS.map(t=>`<button class="${data.tab==t[0]?'on':''}" onclick="data.tab='${t[0]}';save()">${t[1]}</button>`).join('')+'<button onclick="manualSave()">저장</button><button onclick="logout()">로그아웃</button>';
+ document.getElementById('tabs').dataset.x=TABS.map(t=>`<button class="${data.tab==t[0]?'on':''}" onclick="data.tab='${t[0]}';save()">${t[1]}</button>`).join('');
+ const v=document.getElementById('view'),s=st();
+ if(data.tab=='core')v.innerHTML=`<div class="card"><h2>사례자 인적사항 (사례사정회의)</h2><div class="grid">
+ ${f('사례자명','name')}<div><label>대상자구분</label><select onchange="set('group',this.value)">${Object.keys(GROUPS).map(g=>`<option ${s.group==g?'selected':''}>${g}</option>`).join('')}</select></div>${f('담당기관','cls')}${f(GROUPS[s.group].guardian,'guardian')}<div><label>생년월일</label><input type="date" value="${esc(s.birth||'')}" onchange="set('birth',this.value)"></div><div><label>성별</label><select onchange="set('gender',this.value)"><option value="">선택</option>${['여','남','기타'].map(x=>`<option ${s.gender==x?'selected':''}>${x}</option>`).join('')}</select></div>${f('전화번호 (대상자·보호자)','phone')}<div><label>거주지 (도로명·지번 통합검색)</label><input value="${esc(s.address||'')}" placeholder="주소 검색 버튼 또는 직접 입력" onchange="set('address',this.value)"><button type="button" class="sub" style="margin-top:6px" onclick="searchAddress()">주소 검색</button></div></div>
+ <label>지원 영역</label>${GROUPS[s.group].areas.map(x=>`<label class="chk"><input type="checkbox" ${s.support.includes(x)?'checked':''} onchange="toggleSupport('${x}',this.checked)">${x}</label>`).join('')}
+ <label>지원 목표</label><textarea placeholder="${exOf(s,'goal')}" onchange="set('goal',this.value)">${esc(s.goal)}</textarea>
+ <label>연계 자원 (현재 이용 중인 서비스)</label><textarea placeholder="${exOf(s,'resources')}" onchange="set('resources',this.value)">${esc(s.resources)}</textarea>
+ <label>${GROUPS[s.group].basic}</label><textarea placeholder="${exOf(s,'basic')}" onchange="set('basic',this.value)">${esc(s.basic)}</textarea>
+ <label>진행 프로그램</label><textarea placeholder="${exOf(s,'programs')}" onchange="set('programs',this.value)">${esc(s.programs)}</textarea>
+ <label>${GROUPS[s.group].feedback}</label><textarea placeholder="${exOf(s,'feedback')}" onchange="set('feedback',this.value)">${esc(s.feedback)}</textarea>
+ <label>변화 내용 (지원 후 달라진 점)</label><textarea placeholder="${exOf(s,'change')}" onchange="set('change',this.value)">${esc(s.change||'')}</textarea>
+ <label>추후 고려할 부분</label><textarea placeholder="${exOf(s,'future')}" onchange="set('future',this.value)">${esc(s.future||'')}</textarea>
+ <h2 style="margin-top:20px">사례사정회의 체크리스트</h2>
+ <p class="note">해당하는 영역만 적으면 됩니다. 예시 문구는 참고용이에요.</p>
+ <div class="doc"><table><tr><th style="width:170px">지원명</th><th>지원내용</th><th style="width:150px">지원일정</th></tr>
+ ${planOf(s).map(([c,ex],i)=>`<tr><td><b>${i+1}. ${c}</b></td><td><div class="note">${ex}</div><input value="${esc(s.plan[i].content)}" placeholder="실제 지원 내용 입력" onchange="setPlan(${i},'content',this.value)"></td><td><input type="date" value="${s.plan[i].date}" onchange="setPlan(${i},'date',this.value)"></td></tr>`).join('')}
+ </table></div></div>`;
+ if(data.tab=='timeline'){const years=[...new Set(s.timeline.map(i=>i.date.slice(0,4)))].sort().reverse();
+ const yf=data.yearFilter||'전체';
+ const items=[...s.timeline].filter(i=>yf=='전체'||i.date.startsWith(yf)).sort((a,b)=>b.date.localeCompare(a.date));
+ const grouped={};items.forEach(i=>{(grouped[i.date.slice(0,4)]=grouped[i.date.slice(0,4)]||[]).push(i)});
+ v.innerHTML=`<div class="card"><h2>타임라인</h2><div class="grid"><div><label>날짜</label><input type="date" id="tdate" value="${localToday()}"></div>
+ <div><label>구분</label><select id="ttype"><option>상담</option><option>관찰</option><option>회의</option><option>가정·가족</option><option>프로그램</option><option>연계기관</option></select></div></div>
+ <label>짧은 기록</label><textarea id="ttext" placeholder="${TL_PLACEHOLDER[s.group]||'예: 짧은 기록 입력'}"></textarea>
+ <p><button onclick="addTl()">기록 추가</button></p>
+ <label>연도별 보기</label><select onchange="data.yearFilter=this.value;save()"><option ${yf=='전체'?'selected':''}>전체</option>${years.map(y=>`<option ${yf==y?'selected':''}>${y}</option>`).join('')}</select>
+ ${Object.keys(grouped).sort().reverse().map(y=>`<h2 style="margin-top:18px">${y}년 이력 (${grouped[y].length}건)</h2><div class="tl">${grouped[y].map(i=>`<div><b>${i.date}</b> <span class="tag">${i.type}</span> <button class="sub" onclick="editTl(${s.timeline.indexOf(i)})">수정</button> <button class="sub" onclick="delTl(${s.timeline.indexOf(i)})">삭제</button><p>${esc(i.text)}</p></div>`).join('')}</div>`).join('')||'<p>기록이 없습니다.</p>'}</div>`}
+ if(data.tab=='consent')v.innerHTML=`<div class="card"><div class="consent-sheet">
+ <h2 style="text-align:center;font-size:18px;color:var(--ink)">개인정보 수집·이용 및 제공 동의서</h2>
+ <p>${esc(data.org.name||'(기관명 미입력)')}은(는) 사례관리 및 지원 서비스 제공을 위해 아래와 같이 개인정보를 수집·이용합니다.</p>
+ <p>1. 수집 항목: 사례자 성명, 생년월일, 성별, 담당기관, 가족·보호자 등 연락처, 현재 상태 및 지원 필요 사항, 지원 프로그램 참여 기록, 상담 및 회의 기록<br>
+ 2. 이용 목적: 지원 계획 수립, 프로그램 운영, 본인·가족 소통, 인수인계<br>
+ 3. 보유 기간: 지원 종료 후 기관 기록물 관리 기준에 따라 보관 후 파기<br>
+ 4. 제3자 제공: 지역기관 연계 시 본인(또는 보호자) 동의 범위 내에서만 제공<br>
+ 5. 동의 거부 권리: 동의를 거부할 수 있으며, 이 경우 일부 지원이 제한될 수 있습니다.</p>
+ <p>위 내용을 확인하였으며, 개인정보 수집·이용에 동의합니다. □ 동의함&nbsp;&nbsp;□ 동의하지 않음</p>
+ <p>외부 기관 제공에 동의합니다. □ 동의함&nbsp;&nbsp;□ 동의하지 않음</p>
+ <p class="sec" style="font-weight:700;margin-top:18px">[선택 동의] 사진·영상 촬영 및 초상권 활용 동의</p>
+ <p>프로그램 운영 과정에서 촬영한 사례자(및 함께 촬영된 가족)의 사진·영상을 아래 목적으로 활용할 수 있습니다.<br>
+ 1. 활용 목적: 지원기관 연계 및 사례 공유, 기관 홍보(홈페이지, 소식지, SNS, 전시·발표 자료 등), 사업 성과 보고<br>
+ 2. 활용 범위: 동의한 목적 범위 내에서만 사용하며, 성명 등 개인 식별 정보는 원칙적으로 함께 공개하지 않습니다.<br>
+ 3. 보유 기간: 활용 목적 달성 또는 동의 철회 시까지 보관 후 파기합니다. 동의는 언제든 철회할 수 있으며, 철회 시 이후 활용을 중단합니다.</p>
+ <p>사진·영상 촬영 및 초상권 활용에 동의합니다. □ 동의함&nbsp;&nbsp;□ 동의하지 않음</p>
+ <p>※ 위 선택 동의는 필수가 아니며, 동의하지 않아도 기본 서비스 이용에는 영향이 없습니다. 다만 사진·영상이 포함되는 기록물 제작, 전시, 홍보 연계 프로그램 등 일부 서비스 제공이 제한될 수 있습니다.</p>
+ <p>6. 개인정보 보호책임자 및 문의처: 기관 개인정보 담당자 (기관에서 기재)</p>
+<p>7. 파기 방법: 보유 기간이 지나면 전자 파일은 복구할 수 없게 삭제하고, 종이 문서는 파쇄합니다.</p>
+<p>8. 권리 행사: 본인(또는 보호자)은 개인정보 열람·정정·삭제·처리정지를 기관에 요청할 수 있습니다.</p>
+<p>9. 만 14세 미만 아동의 경우 법정대리인(보호자)의 동의와 서명이 필요합니다.</p>
+<p style="margin-top:28px">사례자명: <span class="signline">${esc(s.name)}</span> 생년월일: <span class="signline">${esc(s.birth||'')}</span> 성별: <span class="signline">${esc(s.gender||'')}</span></p>
+ <p>${GROUPS[s.group].guardian}: <span class="signline">${esc(s.guardian)}</span> 관계: <span class="signline"></span></p>
+ <p>사례자 서명: <span class="signline"></span> (서명 또는 인)</p>
+ <p>날짜: <span class="signline">${esc(s.consent.date||'')}</span></p></div>
+ <div class="noprint"><label class="chk"><input type="checkbox" ${s.consent.collect?'checked':''} onchange="st().consent.collect=this.checked;save()"> 수집·이용 동의 확인</label>
+ <label class="chk"><input type="checkbox" ${s.consent.share?'checked':''} onchange="st().consent.share=this.checked;save()"> 외부 기관 제공 동의 확인</label>
+ <label class="chk"><input type="checkbox" ${s.consent.photo?'checked':''} onchange="st().consent.photo=this.checked;save()"> 사진·영상(초상권) 선택 동의 확인</label>
+ <label>동의 날짜</label><input type="date" value="${esc(s.consent.date||'')}" onchange="st().consent.date=this.value;save()">
+ <p><button onclick="window.print()">동의서 인쇄하기</button>
+ <button class="sub" onclick="downloadConsent('docx')">Word(.docx) 다운로드</button>
+ <button class="sub" onclick="downloadConsent('pdf')">PDF로 저장(인쇄)</button>
+ <button class="sub" onclick="downloadConsent('txt')">텍스트(.txt) 다운로드</button></p>
+ <p class="note">인쇄하면 동의서만 출력됩니다. 양식은 기관 개인정보 담당자 검토 후 사용하세요.</p></div></div>`;
+ if(data.tab=='docs')v.innerHTML=`<div class="card"><h2>자동 문서화</h2>
+ <label>문서 종류</label><select id="dtype"><option value="checklist">사례사정회의 체크리스트</option><option value="home">가정 안내문 (쉬운 문장)</option><option value="official">기관 공문·내부 보고 문구</option><option value="referral">외부 기관 의뢰서</option><option value="handover">인수인계 요약</option></select>
+ <label>포함 항목</label>${['goal','resources','basic','programs','feedback','timeline'].map(k=>`<label class="chk"><input type="checkbox" class="inc" value="${k}" checked>${({goal:'지원 목표',resources:'연계 자원',basic:GROUPS[s.group].basic,programs:'진행 프로그램',feedback:GROUPS[s.group].feedback,timeline:'최근 기록'})[k]}</label>`).join('')}
+ <p><button onclick="makeDoc()">문서 만들기</button> <button class="sub" onclick="copyDoc()">복사하기</button> <button class="sub" onclick="window.print()">인쇄하기</button></p>
+ <p><button class="sub" onclick="downloadDoc('docx')">Word(.docx) 다운로드</button>
+ <button class="sub" onclick="downloadDoc('pdf')">PDF로 저장(인쇄)</button>
+ <button class="sub" onclick="downloadDoc('txt')">텍스트(.txt) 다운로드</button></p>
+ <p class="note">한글 파일이 필요하면 Word(.docx) 파일을 한글에서 열어 다른 이름으로 저장하면 .hwp/.hwpx로 변환됩니다.</p>
+ <div class="doc" id="doc">문서 종류와 포함 항목을 고른 뒤 문서 만들기를 눌러주세요. 생성된 문서는 담당자가 검수한 뒤 사용합니다.</div></div>`;
+ if(data.tab=='stats'){const{from,to,label}=statRange();const rows=statRows();
+  const cats={};rows.forEach(r=>cats[r.cat]=(cats[r.cat]||0)+1);
+  const people={};rows.forEach(r=>{people[r.name]=people[r.name]||{};people[r.name][r.cat]=(people[r.name][r.cat]||0)+1});
+  v.innerHTML=`<div class="card"><h2>실적 조회</h2>
+  <p class="note">타임라인에 기록한 날짜와 구분을 기준으로 집계합니다. 프로그램·회의 등 실적은 타임라인에 날짜와 함께 기록해 주세요.</p>
+  <div>${[['week','주간'],['month','월간'],['quarter','분기별'],['year','연간']].map(([k,n])=>`<button class="${statPeriod==k?'':'ghost'}" onclick="statPeriod='${k}';render()">${n}</button>`).join(' ')}</div>
+  <label>기준일</label><input type="date" value="${statDate}" onchange="statDate=this.value;render()">
+  <p><b>${label} 실적</b> · ${from} ~ ${to} · 총 ${rows.length}건 · 대상자 ${Object.keys(people).length}명</p>
+  <div class="doc"><table><tr><th>구분</th><th>건수</th></tr>
+  ${Object.entries(cats).map(([c,n])=>`<tr><td>${c}</td><td>${n}건</td></tr>`).join('')||'<tr><td colspan="2">이 기간에 기록이 없습니다.</td></tr>'}
+  </table></div>
+  <h3>대상자별 실적</h3><div class="doc"><table><tr><th>대상자</th><th>내역</th><th>합계</th></tr>
+  ${Object.entries(people).map(([name,c])=>`<tr><td>${esc(name)}</td><td>${Object.entries(c).map(([k,n])=>`${k} ${n}건`).join(', ')}</td><td>${Object.values(c).reduce((a,b)=>a+b,0)}건</td></tr>`).join('')||'<tr><td colspan="3">-</td></tr>'}
+  </table></div>
+  <p><button onclick="downloadStats()">엑셀(CSV) 내려받기</button></p></div>`}
+ if(data.tab=='help')v.innerHTML=`<div class="card"><h2>사용 안내</h2>
+<p>1. 이 파일 하나가 프로그램입니다. 데스크탑에 저장하고 브라우저에서 열면 바로 사용할 수 있어요. 주소 검색을 쓸 때만 인터넷 연결이 필요하고, 나머지 기능은 오프라인으로 됩니다.</p>
+<p>2. 데이터는 사용하는 컴퓨터의 브라우저에만 저장됩니다. 다른 컴퓨터로 옮길 때는 암호화 백업 파일을 내보낸 뒤, 새 컴퓨터에서 아이디를 만들고 로그인한 상태에서 백업 불러오기를 하세요. 백업 비밀번호가 없으면 백업을 열 수 없습니다.</p>
+<p>3. 사용 순서: 기관 설정 → 대상자 추가 → 코어 기록 입력 → 타임라인 기록 → 동의서 인쇄·서명 → 자동 문서화에서 문서 생성·복사·인쇄</p>
+<p>4. 이름·거주지·전화번호 검색으로 대상자를 찾고, 이름을 누르면 해당 기록이 열립니다. 예: 거주지에 구갈동이 있으면 '구갈동'으로 검색됩니다.</p>
+<p>5. 실제 대상자 정보를 입력하기 전에 본인(또는 보호자) 동의서를 먼저 받으세요. 공용 컴퓨터에서는 사용 후 반드시 로그아웃하고, 암호화 백업 파일과 백업 비밀번호는 서로 다른 안전한 곳에 보관하세요.</p></div>`;
+}
+function f(label,k){return `<div><label>${label}</label><input value="${esc(st()[k])}" onchange="set('${k}',this.value)"></div>`}
+function set(k,v){const s=st();if(k=='group'){['goal','resources','basic','programs','feedback','change','future'].forEach(f=>{if(isSample(f,s[f]))s[f]=SAMPLES[v][f]});(s.timeline||[]).forEach((r,i)=>{if(isTlSample(r.text)&&TL_SAMPLES[v][i]){r.type=TL_SAMPLES[v][i].type;r.text=TL_SAMPLES[v][i].text}})}s[k]=v;if(k=='group')s.support=(s.support||[]).filter(x=>GROUPS[v].areas.includes(x));save()}
+function toggleSupport(x,on){const s=st();s.support=on?[...new Set([...s.support,x])]:s.support.filter(y=>y!=x);save()}
+function addStudent(){if(!currentUser)return alert('먼저 로그인해 주세요.');data.students.push({name:'새 대상자',group:'성인 일반',cls:'',guardian:'',phone:'',birth:'',gender:'',support:[],goal:'',resources:'',basic:'',programs:'',feedback:'',change:'',future:'',plan:{},consent:{collect:false,share:false,photo:false,date:''},timeline:[]});data.cur=data.students.length-1;save()}
+function editTl(i){const r=st().timeline[i];if(!r)return;
+ const date=prompt('날짜 (YYYY-MM-DD)',r.date);if(date===null)return;
+ const type=prompt('구분 (관찰·상담·회의·프로그램·연계기관 등)',r.type);if(type===null)return;
+ const text=prompt('기록 내용',r.text);if(text===null)return;
+ r.date=date;r.type=type;r.text=text;save()}
+function delTl(i){if(!confirm('이 기록을 삭제할까요?'))return;st().timeline.splice(i,1);save()}
+function addTl(){const t=document.getElementById('ttext').value.trim();if(!t)return alert('기록을 입력해 주세요.');
+ st().timeline=st().timeline.filter(r=>!(typeof isTlSample=='function'&&isTlSample(r.text))&&!['보호자 상담. 가정 읽기 연습 방법 안내.','통합지원 협의회. 기초학력 보충과 정서 지원 병행 결정.','수업 시작 후 과제 착수까지 시간이 걸림. 짧은 지시로 나누자 시작함.'].includes(r.text));st().timeline.push({date:document.getElementById('tdate').value,type:document.getElementById('ttype').value,text:t});save()}
+function rows(s,inc){const L={goal:'지원 목표',resources:'연계 자원',basic:GROUPS[s.group].basic,programs:'진행 프로그램',feedback:GROUPS[s.group].feedback};
+ return inc.filter(k=>L[k]).map(k=>[L[k],s[k]||''])}
+function tlSorted(s){return [...s.timeline].sort((a,b)=>a.date.localeCompare(b.date))}
+function makeDoc(){const s=st(),type=document.getElementById('dtype').value;
+ const inc=[...document.querySelectorAll('.inc:checked')].map(x=>x.value);
+ const R=rows(s,inc),tl=tlSorted(s),orgName=data.org.name||'(기관명 미입력)',today=localToday().replace(/-/g,'. ')+'.';
+ let html='',txt='';
+ const table=(head,body)=>`<table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${body.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+ if(type=='checklist'){
+  const prows=planOf(s).map(([c],i)=>[`${i+1}. ${c}`,s.plan[i].content||'-',s.plan[i].date||'-']);
+  txt=`${orgName} 사례사정회의 체크리스트\n\n사례자명: ${s.name} / 생년월일: ${s.birth||''} / 대상자구분: ${s.group}\n${GROUPS[s.group].guardian}: ${s.guardian} / 담당기관: ${s.cls}\n\n`+prows.map(r=>`${r[0]}: ${r[1]} (일정 ${r[2]})`).join('\n');
+  html=`<h3>사례사정회의 체크리스트</h3>${table(['사례자명','생년월일','대상자구분'],[[s.name,s.birth||'',s.group]])}${table([GROUPS[s.group].guardian,'담당기관','기준일'],[[s.guardian,s.cls,today]])}${table(['지원명','지원내용','지원일정'],prows)}`;
+ }
+ if(type=='official'){
+  const items=R.map((r,i)=>`  ${'가나다라마바사'[i]}. ${r[0]}: ${r[1]}`).join('\n');
+  txt=`${orgName}\n수신  수신자 참조\n제목  ${s.name} 사례관리 지원 추진 현황 안내\n\n1. 관련: 사례관리 운영 계획\n2. ${s.name} (${s.group})에 대한 지원 추진 현황을 아래와 같이 안내하니, 업무에 참고하시기 바랍니다.\n${items}\n3. 협조 요청 사항: 담당자는 지원 경과를 기록하고, 변경 사항이 있을 경우 사례관리 담당자에게 알려 주시기 바랍니다.\n\n붙임  지원 기록 1부.  끝.`;
+  html=`<h3>${esc(s.name)} 사례관리 지원 추진 현황 안내</h3><p>수신&nbsp;&nbsp;수신자 참조</p><p>1. 관련: 통합지원 운영 계획</p><p>2. ${esc(s.name)} (${esc(s.group)})에 대한 지원 추진 현황을 아래와 같이 안내하니, 업무에 참고하시기 바랍니다.</p>${table(['구분','내용'],R)}<p>3. 협조 요청 사항: 담당자는 지원 경과를 기록하고, 변경 사항이 있을 경우 사례관리 담당자에게 알려 주시기 바랍니다.</p><p>붙임&nbsp;&nbsp;지원 기록 1부.&nbsp;&nbsp;끝.</p>`;
+ }
+ if(type=='home'){
+  txt=`${orgName} 가정 안내문\n\n안녕하세요. ${s.name} 대상의 기관 지원 내용을 안내드립니다.\n\n1. 지금 돕고 있는 것\n${R.map(r=>`  - ${r[0]}: ${r[1]}`).join('\n')}\n2. 가정에서 함께해 주실 것\n  - ${s.feedback||'담당자와 상의해 주세요.'}\n3. 문의: 담당자\n\n${today}`;
+  html=`<h3>가정 안내문</h3><p>안녕하세요. ${esc(s.name)} 대상의 기관 지원 내용을 안내드립니다.</p><p class="sec">1. 지금 돕고 있는 것</p>${table(['구분','내용'],R)}<p class="sec">2. 가정에서 함께해 주실 것</p><p>${esc(s.feedback||'담당자와 상의해 주세요.')}</p><p class="sec">3. 문의</p><p>담당자</p><p>${today}</p>`;
+ }
+ if(type=='referral'){
+  txt=`${orgName} 외부 기관 의뢰서\n\n1. 의뢰 대상: ${s.name} (${s.group})\n2. 지원 영역: ${s.support.join(', ')}\n3. 개인정보 제공 동의: ${s.consent.share?'확인':'미확인 (의뢰 전 동의 필요)'}\n4. 의뢰 사유 및 현재 지원 현황\n${R.map(r=>`  - ${r[0]}: ${r[1]}`).join('\n')}\n5. 요청 사항: 기관 프로그램 연계 가능 여부와 일정 회신 요청\n\n붙임  개인정보 수집·이용 및 제공 동의서 1부.  끝.`;
+  html=`<h3>외부 기관 의뢰서</h3>${table(['구분','내용'],[['의뢰 대상',`${s.name} (${s.group})`],['지원 영역',s.support.join(', ')],['개인정보 제공 동의',s.consent.share?'확인':'미확인 (의뢰 전 동의 필요)'],...R,['요청 사항','기관 프로그램 연계 가능 여부와 일정 회신 요청']])}<p>붙임&nbsp;&nbsp;개인정보 수집·이용 및 제공 동의서 1부.&nbsp;&nbsp;끝.</p>`;
+ }
+ if(type=='handover'){
+  const past=tl.slice(0,2),now=tl.slice(-2);
+  const cat=[['과거 지원',past.map(i=>`${i.date} [${i.type}] ${i.text}`).join('\n')||'기록 없음'],
+   ['현재 지원',`${s.programs}\n연계 자원: ${s.resources}`],
+   ['현재 수준 ('+GROUPS[s.group].basic+')',s.basic],['변화 내용',s.change||'기록 없음'],
+   [GROUPS[s.group].feedback,s.feedback],['추후 고려할 부분',s.future||'기록 없음'],
+   ['최근 기록',now.map(i=>`${i.date} [${i.type}] ${i.text}`).join('\n')||'기록 없음']];
+  txt=`${orgName} 사례 인수인계서\n\n대상자: ${s.name} (${s.group}) / 지원 영역: ${s.support.join(', ')} / 기준일: ${today}\n\n`+cat.map(c=>`[${c[0]}]\n${c[1]}`).join('\n\n');
+  html=`<h3>사례 인수인계서</h3>${table(['대상자','지원 영역','기준일'],[[`${s.name} (${s.group})`,s.support.join(', '),today]])}${table(['카테고리','내용'],cat)}<p class="note">인수자는 첫 만남·상담에서 변화 내용과 추후 고려할 부분을 먼저 확인하세요.</p>`;
+ }
+ window._docText=txt+'\n\n※ 담당자 검수 후 사용하세요.';
+ document.getElementById('doc').innerHTML=html+'<p class="note">※ 담당자 검수 후 사용하세요.</p>'}
+function copyDoc(){navigator.clipboard.writeText(window._docText||document.getElementById('doc').innerText);alert('복사했어요.')}
+function importData(input){if(!currentUser)return alert('먼저 로그인해 주세요.');const file=input.files[0];if(!file)return;const r=new FileReader();
+ r.onload=async()=>{try{const d=JSON.parse(r.result);let restored=null;
+  if(d&&d.format=='withu-encrypted-backup-v1'){
+   const pw=prompt('백업 파일을 만들 때 정한 백업 비밀번호를 입력하세요.');if(!pw)return;
+   const k=await deriveKey('backup:'+pw,unb64(d.salt));
+   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv)},k,unb64(d.ct));
+   restored=JSON.parse(new TextDecoder().decode(pt));
+  }else if(d&&d.students){
+   if(!confirm('이 파일은 암호화되지 않은 옛 백업입니다. 불러오면 현재 아이디의 암호화 기록으로 저장됩니다. 계속할까요?'))return;
+   restored=d;
+  }else throw 0;
+  if(!restored||!Array.isArray(restored.students)||!restored.students.length)throw 0;
+  if(!confirm('현재 기록을 백업 내용으로 바꿀까요?'))return;
+  restored.students.forEach(s=>{['birth'].forEach(k=>{if(s[k]&&!/^\d{4}-\d{2}-\d{2}$/.test(s[k]))s[k]=''});
+   if(s.consent&&s.consent.date&&!/^\d{4}-\d{2}-\d{2}$/.test(s.consent.date))s.consent.date='';
+   Object.keys(s).forEach(k=>{if(typeof s[k]!='string'&&!Array.isArray(s[k])&&typeof s[k]!='object')s[k]=String(s[k]??'')})});
+  data=restored;if(!data.org)data.org={type:'학교',name:''};if(data.cur==null||data.cur>=data.students.length)data.cur=0;
+  const ok=await encryptSave();render();if(ok)alert('백업을 불러왔어요. 기록은 암호화되어 저장됩니다.');
+ }catch(e){alert('백업을 불러오지 못했어요. 백업 비밀번호나 파일 형식을 확인해 주세요.')}};
+ r.readAsText(file)}
+function deleteStudent(){if(!currentUser)return alert('먼저 로그인해 주세요.');if(data.students.length<=1)return alert('마지막 대상자는 삭제할 수 없습니다.');
+ if(!confirm(st().name+' 기록을 삭제할까요? 되돌릴 수 없습니다.'))return;
+ data.students.splice(data.cur,1);data.cur=0;save()}
+function docName(){const s=st();const type=document.getElementById('dtype')?document.getElementById('dtype').selectedOptions[0].text:'문서';
+ return (s.name+'_'+type).replace(/[\\/:*?"<>|]/g,'')}
+function wrapHtml(inner){return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:'Malgun Gothic',sans-serif;font-size:11pt;line-height:1.8}h3{text-align:center}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}th{background:#f0e6f2}</style></head><body>${inner}</body></html>`}
+function saveBlob(content,type,filename){const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+content],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+function crc32(bytes){let table=crc32.t;if(!table){table=crc32.t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;table[n]=c>>>0}}
+ let crc=0xFFFFFFFF;for(const b of bytes)crc=table[(crc^b)&0xFF]^(crc>>>8);return (crc^0xFFFFFFFF)>>>0}
+function zipStore(files){const enc=new TextEncoder();let offset=0;const chunks=[],central=[];
+ for(const [name,content] of files){const nameB=enc.encode(name),data=typeof content=='string'?enc.encode(content):content;
+  const crc=crc32(data);const head=new DataView(new ArrayBuffer(30));
+  head.setUint32(0,0x04034b50,true);head.setUint16(4,20,true);head.setUint16(6,0x0800,true);head.setUint16(8,0,true);
+  head.setUint32(14,crc,true);head.setUint32(18,data.length,true);head.setUint32(22,data.length,true);
+  head.setUint16(26,nameB.length,true);
+  chunks.push(new Uint8Array(head.buffer),nameB,data);
+  const cen=new DataView(new ArrayBuffer(46));
+  cen.setUint32(0,0x02014b50,true);cen.setUint16(4,20,true);cen.setUint16(6,20,true);cen.setUint16(8,0x0800,true);cen.setUint16(10,0,true);
+  cen.setUint32(16,crc,true);cen.setUint32(20,data.length,true);cen.setUint32(24,data.length,true);
+  cen.setUint16(28,nameB.length,true);cen.setUint32(42,offset,true);
+  central.push(new Uint8Array(cen.buffer),nameB);
+  offset+=30+nameB.length+data.length}
+ const cenSize=central.reduce((a,c)=>a+c.length,0);
+ const end=new DataView(new ArrayBuffer(22));
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+ end.setUint32(12,cenSize,true);end.setUint32(16,offset,true);
+ return new Blob([...chunks,...central,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
+function xmlEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function makeDocxBlob(el){
+ const parts=[];
+ const para=l=>`<w:p><w:r><w:t xml:space="preserve">${xmlEsc(l)}</w:t></w:r></w:p>`;
+ el.querySelectorAll('h2,h3,p,table,div.sec').forEach(n=>{
+  if(n.tagName=='TABLE'){
+   const rows=[...n.querySelectorAll('tr')].map(tr=>'<w:tr>'+[...tr.children].map(c=>
+    `<w:tc><w:tcPr><w:tcBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr>${para(c.innerText.trim())}</w:tc>`).join('')+'</w:tr>').join('');
+   if(rows)parts.push(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>${rows}</w:tbl>`)}
+  else if(!n.closest('table')&&!n.querySelector('table')){const tx=n.innerText.trim();if(tx)parts.push(para(tx))}});
+ const paras=parts.length?parts.join(''):para(el.innerText);
+ const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>`;
+ return zipStore([
+  ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+  ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+  ['word/document.xml',documentXml]])}
+function saveDocx(el,filename){const a=document.createElement('a');a.href=URL.createObjectURL(makeDocxBlob(el));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+function downloadDoc(fmt){const el=document.getElementById('doc');
+ if(!window._docText)return alert('먼저 문서 만들기를 눌러 주세요.');
+ if(fmt=='txt')return saveBlob(window._docText,'text/plain;charset=utf-8',docName()+'.txt');
+ if(fmt=='pdf')return printHtml(el.innerHTML,docName());
+ if(fmt=='docx')return saveDocx(el,docName()+'.docx')}
+function downloadConsent(fmt){const el=document.querySelector('.consent-sheet');const name=st().name+'_개인정보동의서';
+ if(fmt=='pdf')return printHtml(el.innerHTML,name);
+ if(fmt=='txt')return saveBlob(el.innerText,'text/plain;charset=utf-8',name+'.txt');
+ if(fmt=='docx')return saveDocx(el,name+'.docx')}
+function printHtml(inner,title){const w=window.open('','_blank');
+ w.document.write(`<html><head><meta charset="utf-8"><title>${title}</title><style>body{font-family:'Malgun Gothic',sans-serif;font-size:12pt;line-height:1.9;margin:20mm}h3{text-align:center}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}th{background:#f0e6f2}.signline{border-bottom:1px solid #333;display:inline-block;min-width:160px}</style></head><body>${inner}<script>window.onload=()=>window.print()<\/script></body></html>`);
+ w.document.close()}
+async function exportData(){
+ if(!currentUser)return alert('먼저 로그인해 주세요.');
+ const pw=prompt('백업 파일 비밀번호를 정하세요. 이 비밀번호가 없으면 백업을 열 수 없습니다. (8자 이상 권장)');
+ if(!pw)return;
+ if(pw.length<8&&!confirm('비밀번호가 짧아요. 그래도 이 비밀번호로 만들까요?'))return;
+ const pw2=prompt('백업 비밀번호를 한 번 더 입력하세요.');
+ if(pw!==pw2)return alert('비밀번호가 서로 달라요. 백업을 만들지 않았습니다.');
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const k=await deriveKey('backup:'+pw,salt);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(data)));
+ const payload={format:'withu-encrypted-backup-v1',exportedAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),ct:b64(ct)};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+ a.download='withu-case-encrypted-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ alert('암호화된 백업 파일을 만들었어요. 파일 안에는 기록이 평문으로 들어 있지 않습니다. 백업 비밀번호를 따로 보관하세요.')}
+window.addEventListener('storage',e=>{if(currentUser&&e.key===dataKey())alert('다른 창에서 같은 아이디의 기록이 수정됐어요. 이 창을 새로고침한 뒤 다시 로그인해 주세요. 계속 입력하면 다른 창의 기록을 덮어쓸 수 있습니다.')});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+initLicense();
+</script></body></html>
