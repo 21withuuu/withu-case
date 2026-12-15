@@ -32,14 +32,15 @@ pre{white-space:pre-wrap;background:#fbf8fc;border:1px solid var(--line);border-
 .doc th{background:#f6ecf7;width:150px}
 .doc .sec{font-weight:700;margin-top:14px}
 .ghost{background:#fff;color:#A764A9;border:1px solid #A764A9}
-@media print{body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
+@media print{.doc table{display:table;width:100%}.doc tbody{display:table-row-group}.doc tr{display:table-row}.doc td,.doc th{display:table-cell}
+body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
 .signline{border-bottom:1px solid #999;display:inline-block;min-width:180px}
 @media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
 .doc table,.doc tbody,.doc tr,.doc td{display:block;width:100%}
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v10 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v11 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -59,7 +60,8 @@ function isSchool(){return data.org.type=='학교'}
 function personWord(){return isSchool()?'학생':'이용자'}
 function sample(){return{name:'샘플 학생 (가상)',grade:'초등 4학년',cls:'2반',guardian:'보호자',phone:'',birth:'2016-03-02',gender:'여',support:['통합지원','기초학력'],goal:'수업 지시를 듣고 과제 시작하기',resources:'지역아동센터 주 3회, 학습종합클리닉 상담 월 1회',basic:'국어 읽기 정확도 향상 중, 수학 연산 2단계',programs:'기초학력 보충 주 2회, 사회정서교육 17차시',feedback:'가정에서 읽기 연습을 시작함',change:'지시를 짧게 나누어 제시하면 과제 착수 시간이 줄었음',future:'과제 시작 전 체크리스트 사용 여부 확인, 보호자 상담 일정 조율',consent:{collect:true,share:false,photo:false,date:'2026-12-16'},
 timeline:[{date:'2026-12-02',type:'관찰',text:'수업 시작 후 과제 착수까지 시간이 걸림. 짧은 지시로 나누자 시작함.'},{date:'2026-12-09',type:'회의',text:'통합지원 협의회. 기초학력 보충과 정서 지원 병행 결정.'},{date:'2026-12-16',type:'학부모',text:'보호자 상담. 가정 읽기 연습 방법 안내.'}]}}
-function save(){if(readOnly){alert('라이선스 만료로 읽기 전용입니다. 갱신 후 수정할 수 있어요.');render();return}encryptSave();render()}
+function save(){if(readOnly){alert('라이선스 만료로 읽기 전용입니다. 갱신 후 수정할 수 있어요.');render();return}
+ encryptSave();setTimeout(render,0)}
 function st(){return data.students[data.cur]}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 const TABS=[['core','코어 기록'],['timeline','타임라인'],['consent','개인정보 동의서'],['docs','자동 문서화'],['stats','실적 조회'],['help','사용 안내']];
@@ -144,7 +146,7 @@ function pickAddress(i){
 
 async function manualSave(){const ok=await encryptSave();if(ok)alert('저장됐어요. 기록은 암호화되어 저장됩니다.')}
 
-let currentUser=null, masterKey=null, vaultMeta=null;
+let currentUser=null, masterKey=null, vaultMeta=null, loadedAt=0;
 function dataKey(){return KEY+'-vault-'+currentUser}
 function b64(buf){const u=new Uint8Array(buf);let out='';for(let i=0;i<u.length;i+=32768)out+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(out)}
 function unb64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
@@ -171,7 +173,11 @@ function encryptSave(){
  saveQueue=saveQueue.then(async()=>{
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(snapshot));
-  meta.data={iv:b64(iv),ct:b64(ct)};
+  meta.data={iv:b64(iv),ct:b64(ct)};meta.updatedAt=Date.now();
+  const cur=await vaultGet(user);
+  if(cur){const curMeta=JSON.parse(cur);
+   if((curMeta.updatedAt||0)>loadedAt&&!confirm('다른 창에서 먼저 저장된 기록이 있어요. 지금 저장하면 그 기록을 덮어씁니다. 계속할까요?'))return false}
+  loadedAt=meta.updatedAt;
   await vaultSet(user,JSON.stringify(meta));
   try{new BroadcastChannel('withu-case-'+KEY).postMessage({user,tab:window._tabId})}catch(e){}
   if(currentUser==user)vaultMeta=meta;
@@ -181,7 +187,7 @@ function encryptSave(){
 async function decryptData(){
  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vaultMeta.data.iv)},
   masterKey,unb64(vaultMeta.data.ct));
- data=JSON.parse(new TextDecoder().decode(pt));
+ data=JSON.parse(new TextDecoder().decode(pt));loadedAt=vaultMeta.updatedAt||0;
  if(!data.org)data.org={type:'학교',name:''}}
 function newRecoveryKey(){
  const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -372,7 +378,8 @@ function toggleSupport(x,on){const s=st();s.support=on?[...new Set([...s.support
 function addStudent(){if(!currentUser)return alert('먼저 로그인해 주세요.');data.students.push({name:'새 대상자',grade:'',cls:'',guardian:'',phone:'',birth:'',gender:'',support:[],goal:'',resources:'',basic:'',programs:'',feedback:'',consent:{collect:false,share:false,photo:false,date:''},timeline:[]});data.cur=data.students.length-1;save()}
 function editTl(i){const r=st().timeline[i];if(!r)return;
  const date=prompt('날짜 (YYYY-MM-DD)',r.date);if(date===null)return;
- const type=prompt('구분 (관찰·상담·회의·프로그램·연계기관 등)',r.type);if(type===null)return;
+ const type=prompt('구분 (상담·관찰·회의·가정·가족·프로그램·연계기관 중 하나)',r.type);if(type===null)return;
+ if(!['상담','관찰','회의','가정·가족','프로그램','연계기관','보호자'].includes(type))return alert('구분은 상담·관찰·회의·가정·가족·프로그램·연계기관 중 하나로 입력해 주세요.');
  const text=prompt('기록 내용',r.text);if(text===null)return;
  r.date=date;r.type=type;r.text=text;save()}
 function delTl(i){if(!confirm('이 기록을 삭제할까요?'))return;st().timeline.splice(i,1);save()}
