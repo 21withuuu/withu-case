@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://api.poesis.kr https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://api.poesis.kr https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>위드유 사례관리 프로그램 일반인 버전</title>
 <style>
 :root{--purple:#A764A9;--pink:#DDB6D5;--bg:#faf7fb;--ink:#2b2430;--line:#e5d9e8}
@@ -35,12 +35,12 @@ pre{white-space:pre-wrap;background:#fbf8fc;border:1px solid var(--line);border-
 @media print{.doc table{display:table;width:100%}.doc tbody{display:table-row-group}.doc tr{display:table-row}.doc td,.doc th{display:table-cell}
 body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
 .signline{border-bottom:1px solid #999;display:inline-block;min-width:180px}
-@media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
+@media screen and (max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
 .doc table,.doc tbody,.doc tr,.doc td{display:block;width:100%}
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v20 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v21 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list" style="max-height:255px;overflow-y:auto;padding-right:4px"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -321,7 +321,8 @@ async function extractDoc(input){
    docText=text;
   }else if(file.type.startsWith('image/')){
    if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
-   const r=await Tesseract.recognize(file,'kor+eng');
+   const r=await Promise.race([Tesseract.recognize(file,'kor+eng'),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),90000))]);
    docText=r.data.text;
   }else{
    docText=await file.text();
@@ -331,7 +332,7 @@ async function extractDoc(input){
  }catch(e){
   status.textContent=e.message=='scan-pdf'
    ?'스캔된 PDF라 글자가 들어 있지 않아요. 페이지를 이미지로 저장해 첨부해 주세요.'
-   :'문서를 읽지 못했어요. 인터넷 연결을 확인하거나 다른 파일을 첨부해 주세요.'}}
+   :e.message=='timeout'?'글자 인식이 오래 걸리고 있어요. 더 선명한 이미지로 다시 첨부해 주세요.':'문서를 읽지 못했어요. 인터넷 연결을 확인하거나 다른 파일을 첨부해 주세요.'}}
 function pick(text,patterns){for(const p of patterns){const m=text.match(p);if(m)return m[1].trim()}return ''}
 function applyDoc(){
  const text=document.getElementById('docRaw').value||docText;
