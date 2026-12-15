@@ -40,7 +40,7 @@ body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{dis
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v12 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v13 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -413,6 +413,8 @@ function render(){
  <p class="note">인쇄하면 동의서만 출력됩니다. 양식은 기관 개인정보 담당자 검토 후 사용하세요.</p></div></div>`;
  if(data.tab=='docs')v.innerHTML=`<div class="card"><div class="noprint"><h2>자동 문서화</h2>
  <label>문서 종류</label><select id="dtype"><option value="home">가정 안내문 (쉬운 문장)</option><option value="official">기관 공문·내부 보고 문구</option><option value="referral">외부 기관 의뢰서</option><option value="handover">인수인계 요약</option></select>
+ <label>인수인계 대상자 선택 (인수인계서일 때 여러 명 선택 가능)</label>
+ ${data.students.map((x,i)=>`<label class="chk"><input type="checkbox" class="ho" value="${i}" ${i==data.cur?'checked':''}>${esc(x.name)}</label>`).join('')}
  <label>포함 항목</label>${['goal','resources','basic','programs','feedback','timeline'].map(k=>`<label class="chk"><input type="checkbox" class="inc" value="${k}" checked>${({goal:'지원 목표',resources:'연계 자원',basic:'학습·발달 결과',programs:'진행 프로그램',feedback:'보호자 피드백',timeline:'최근 기록'})[k]}</label>`).join('')}
  <p><button onclick="makeDoc()">문서 만들기</button> <button class="sub" onclick="copyDoc()">복사하기</button> <button class="sub" onclick="window.print()">인쇄하기</button></p>
  <p><button class="sub" onclick="downloadDoc('docx')">Word(.docx) 다운로드</button>
@@ -477,14 +479,21 @@ function makeDoc(){const s=st(),type=document.getElementById('dtype').value;
   html=`<h3>외부 기관 의뢰서</h3>${table(['구분','내용'],[['의뢰 대상',`${s.name} (${s.grade} ${s.cls})`],['지원 구분',s.support.join(', ')],['개인정보 제공 동의',s.consent.share?'확인':'미확인 (의뢰 전 동의 필요)'],...R,['요청 사항','기관 프로그램 연계 가능 여부와 일정 회신 요청']])}<p>붙임&nbsp;&nbsp;개인정보 수집·이용 및 제공 동의서 1부.&nbsp;&nbsp;끝.</p>`;
  }
  if(type=='handover'){
+  const sel=[...document.querySelectorAll('.ho:checked')].map(x=>data.students[+x.value]);
+  const targets=sel.length?sel:[s];
+  let allHtml='',allTxt='';
+  targets.forEach((s,idx)=>{
+  const tl=tlSorted(s);
   const past=tl.slice(0,2),now=tl.slice(-2);
   const cat=[['과거 지원',past.map(i=>`${i.date} [${i.type}] ${i.text}`).join('\n')||'기록 없음'],
    ['현재 지원',`${s.programs}\n연계 자원: ${s.resources}`],
    ['기초 학습 수행',s.basic],['변화 내용',s.change||'기록 없음'],
    ['보호자 피드백',s.feedback],['추후 고려할 부분',s.future||'기록 없음'],
    ['최근 기록',now.map(i=>`${i.date} [${i.type}] ${i.text}`).join('\n')||'기록 없음']];
-  txt=`${orgName} 사례 인수인계서\n\n학생: ${s.name} (${s.grade} ${s.cls}) / 지원 구분: ${s.support.join(', ')} / 기준일: ${today}\n\n`+cat.map(c=>`[${c[0]}]\n${c[1]}`).join('\n\n');
-  html=`<h3>사례 인수인계서</h3>${table(['학생','지원 구분','기준일'],[[`${s.name} (${s.grade} ${s.cls})`,s.support.join(', '),today]])}${table(['카테고리','내용'],cat)}<p class="note">인수자는 첫 만남·상담에서 변화 내용과 추후 고려할 부분을 먼저 확인하세요.</p>`;
+  allTxt+=(idx?'\n\n---\n\n':'')+`${orgName} 사례 인수인계서\n\n학생: ${s.name} (${s.grade} ${s.cls}) / 지원 구분: ${s.support.join(', ')} / 기준일: ${today}\n\n`+cat.map(c=>`[${c[0]}]\n${c[1]}`).join('\n\n');
+  allHtml+=(idx?'<hr style="page-break-before:always">':'')+`<h3>사례 인수인계서</h3>${table(['학생','지원 구분','기준일'],[[`${s.name} (${s.grade} ${s.cls})`,s.support.join(', '),today]])}${table(['카테고리','내용'],cat)}<p class="note">인수자는 첫 만남·상담에서 변화 내용과 추후 고려할 부분을 먼저 확인하세요.</p>`;
+  });
+  txt=allTxt;html=allHtml;
  }
  window._docText=txt+'\n\n※ 담당자 검수 후 사용하세요.';
  document.getElementById('doc').innerHTML=html+'<p class="note">※ 담당자 검수 후 사용하세요.</p>'}
