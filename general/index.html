@@ -32,14 +32,15 @@ pre{white-space:pre-wrap;background:#fbf8fc;border:1px solid var(--line);border-
 .doc th{background:#f6ecf7;width:150px}
 .doc .sec{font-weight:700;margin-top:14px}
 .ghost{background:#fff;color:#A764A9;border:1px solid #A764A9}
-@media print{body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
+@media print{.doc table{display:table;width:100%}.doc tbody{display:table-row-group}.doc tr{display:table-row}.doc td,.doc th{display:table-cell}
+body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
 .signline{border-bottom:1px solid #999;display:inline-block;min-width:180px}
 @media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
 .doc table,.doc tbody,.doc tr,.doc td{display:block;width:100%}
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v10 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v11 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -59,7 +60,8 @@ function isSchool(){return data.org.type=='학교'}
 function personWord(){return isSchool()?'학생':'이용자'}
 function sample(){return{name:'샘플 사례자 (가상)',group:'청소년부모',cls:'',guardian:'',phone:'',birth:'2007-05-01',gender:'여',support:['긴급지원','주거','양육'],goal:'안정적인 주거에서 자녀를 양육하며 학업을 이어가기',resources:'청소년부모 지원기관, 어린이집',basic:'양육 경험 부족, 주거 불안정',programs:'부모교육, 양육 코칭 참여 중',feedback:'아이 맡길 곳과 학업 복귀 희망',change:'어린이집 입소, 임시주거 확보',future:'임대주택 신청과 학업 계획 점검 필요',consent:{collect:true,share:false,photo:false,date:'2026-12-16'},
 timeline:[{date:'2026-12-02',type:'상담',text:'양육 상담. 어린이집 입소 일정과 준비물 확인.'},{date:'2026-12-09',type:'회의',text:'사례사정회의. 주거·생계·양육 지원 계획 수립.'},{date:'2026-12-16',type:'프로그램',text:'부모교육 참여. 영유아 발달 단계 이해.'}]}}
-function save(){if(readOnly){alert('라이선스 만료로 읽기 전용입니다. 갱신 후 수정할 수 있어요.');render();return}encryptSave();render()}
+function save(){if(readOnly){alert('라이선스 만료로 읽기 전용입니다. 갱신 후 수정할 수 있어요.');render();return}
+ encryptSave();setTimeout(render,0)}
 const PLANS={
 '아동·청소년':[['긴급지원사항','예: 결식·방임 우려, 긴급 돌봄 연계'],['주거·생활환경','예: 주거환경 개선, 공부방·생활용품 지원'],['생계지원계획','예: 급식·간식, 학용품·교통비 지원'],['돌봄·보호계획','예: 방과후 돌봄, 지역아동센터 연계'],['지원자원 탐색 및 개발','예: 학교·복지관·후원기관 연계'],['학습·정서지원계획','예: 기초학력, 상담, 사회정서 프로그램'],['기타','예: 의료·치료, 보호자 상담 연계'],['지원 리스크','예: 보호자 비협조, 중단 위험']],
 '자립준비청년':[['긴급지원사항','예: 퇴소 직후 주거·생계 긴급 지원'],['주거지원계획','예: 자립지원주택, 임대주택 신청 단계'],['생계지원계획','예: 자립수당, 긴급생계지원, 장학금'],['일상생활·관계지원','예: 생활관리, 멘토·지지체계 연결'],['지원자원 탐색 및 개발','예: 자립지원기관, 후원·민간자원'],['교육·취업지원계획','예: 진학, 자격증, 취업·인턴십 연계'],['기타','예: 채무·계약·법률 상담'],['지원 리스크','예: 연락 두절, 주거 불안정']],
@@ -186,7 +188,7 @@ function pickAddress(i){
 
 async function manualSave(){const ok=await encryptSave();if(ok)alert('저장됐어요. 기록은 암호화되어 저장됩니다.')}
 
-let currentUser=null, masterKey=null, vaultMeta=null;
+let currentUser=null, masterKey=null, vaultMeta=null, loadedAt=0;
 function dataKey(){return KEY+'-vault-'+currentUser}
 function b64(buf){const u=new Uint8Array(buf);let out='';for(let i=0;i<u.length;i+=32768)out+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(out)}
 function unb64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
@@ -213,7 +215,11 @@ function encryptSave(){
  saveQueue=saveQueue.then(async()=>{
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(snapshot));
-  meta.data={iv:b64(iv),ct:b64(ct)};
+  meta.data={iv:b64(iv),ct:b64(ct)};meta.updatedAt=Date.now();
+  const cur=await vaultGet(user);
+  if(cur){const curMeta=JSON.parse(cur);
+   if((curMeta.updatedAt||0)>loadedAt&&!confirm('다른 창에서 먼저 저장된 기록이 있어요. 지금 저장하면 그 기록을 덮어씁니다. 계속할까요?'))return false}
+  loadedAt=meta.updatedAt;
   await vaultSet(user,JSON.stringify(meta));
   try{new BroadcastChannel('withu-case-'+KEY).postMessage({user,tab:window._tabId})}catch(e){}
   if(currentUser==user)vaultMeta=meta;
@@ -223,7 +229,7 @@ function encryptSave(){
 async function decryptData(){
  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vaultMeta.data.iv)},
   masterKey,unb64(vaultMeta.data.ct));
- data=JSON.parse(new TextDecoder().decode(pt));
+ data=JSON.parse(new TextDecoder().decode(pt));loadedAt=vaultMeta.updatedAt||0;
  if(!data.org)data.org={type:'학교',name:''}}
 function newRecoveryKey(){
  const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -419,7 +425,8 @@ function toggleSupport(x,on){const s=st();s.support=on?[...new Set([...s.support
 function addStudent(){if(!currentUser)return alert('먼저 로그인해 주세요.');data.students.push({name:'새 대상자',group:'성인 일반',cls:'',guardian:'',phone:'',birth:'',gender:'',support:[],goal:'',resources:'',basic:'',programs:'',feedback:'',change:'',future:'',plan:{},consent:{collect:false,share:false,photo:false,date:''},timeline:[]});data.cur=data.students.length-1;save()}
 function editTl(i){const r=st().timeline[i];if(!r)return;
  const date=prompt('날짜 (YYYY-MM-DD)',r.date);if(date===null)return;
- const type=prompt('구분 (관찰·상담·회의·프로그램·연계기관 등)',r.type);if(type===null)return;
+ const type=prompt('구분 (상담·관찰·회의·가정·가족·프로그램·연계기관 중 하나)',r.type);if(type===null)return;
+ if(!['상담','관찰','회의','가정·가족','프로그램','연계기관','보호자'].includes(type))return alert('구분은 상담·관찰·회의·가정·가족·프로그램·연계기관 중 하나로 입력해 주세요.');
  const text=prompt('기록 내용',r.text);if(text===null)return;
  r.date=date;r.type=type;r.text=text;save()}
 function delTl(i){if(!confirm('이 기록을 삭제할까요?'))return;st().timeline.splice(i,1);save()}
