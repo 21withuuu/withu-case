@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.poesis.kr; worker-src 'self'; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.poesis.kr; worker-src 'self'; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>위드유 사례관리 프로그램 일반인 버전</title>
 <style>
 :root{--purple:#A764A9;--pink:#DDB6D5;--bg:#faf7fb;--ink:#2b2430;--line:#e5d9e8}
@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;background:#fbf8fc;border:1px solid var(--line);border-
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v6 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v100 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -149,7 +149,7 @@ function statRows(){const{from,to}=statRange();const rows=[];
 function downloadStats(){const{from,to,label}=statRange();const rows=statRows();
  const cats={};rows.forEach(r=>cats[r.cat]=(cats[r.cat]||0)+1);
  const csvSafe=v=>{v=String(v??'');return /^[=+\-@]/.test(v)?"'"+v:v};
- let csv='﻿구분,건수\n'+Object.entries(cats).map(([c,n])=>`${csvSafe(c)},${n}`).join('\n')+'\n\n날짜,대상자,구분,내용\n'+rows.map(r=>[r.date,csvSafe(r.name),csvSafe(r.cat),'"'+(r.text||'').replace(/"/g,'""')+'"'].join(',')).join('\n');
+ let csv='﻿구분,건수\n'+Object.entries(cats).map(([c,n])=>`${csvSafe(c)},${n}`).join('\n')+'\n\n날짜,대상자,구분,내용\n'+rows.map(r=>[r.date,csvSafe(r.name),csvSafe(r.cat),'"'+csvSafe(r.text||'').replace(/"/g,'""')+'"'].join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
  a.download=`실적_${label}_${from}_${to}.csv`;a.click()}
 
@@ -382,7 +382,7 @@ function render(){
  <button class="sub" onclick="downloadConsent('pdf')">PDF로 저장(인쇄)</button>
  <button class="sub" onclick="downloadConsent('txt')">텍스트(.txt) 다운로드</button></p>
  <p class="note">인쇄하면 동의서만 출력됩니다. 양식은 기관 개인정보 담당자 검토 후 사용하세요.</p></div></div>`;
- if(data.tab=='docs')v.innerHTML=`<div class="card"><h2>자동 문서화</h2>
+ if(data.tab=='docs')v.innerHTML=`<div class="card"><div class="noprint"><h2>자동 문서화</h2>
  <label>문서 종류</label><select id="dtype"><option value="checklist">사례사정회의 체크리스트</option><option value="home">가정 안내문 (쉬운 문장)</option><option value="official">기관 공문·내부 보고 문구</option><option value="referral">외부 기관 의뢰서</option><option value="handover">인수인계 요약</option></select>
  <label>포함 항목</label>${['goal','resources','basic','programs','feedback','timeline'].map(k=>`<label class="chk"><input type="checkbox" class="inc" value="${k}" checked>${({goal:'지원 목표',resources:'연계 자원',basic:GROUPS[s.group].basic,programs:'진행 프로그램',feedback:GROUPS[s.group].feedback,timeline:'최근 기록'})[k]}</label>`).join('')}
  <p><button onclick="makeDoc()">문서 만들기</button> <button class="sub" onclick="copyDoc()">복사하기</button> <button class="sub" onclick="window.print()">인쇄하기</button></p>
@@ -390,7 +390,7 @@ function render(){
  <button class="sub" onclick="downloadDoc('pdf')">PDF로 저장(인쇄)</button>
  <button class="sub" onclick="downloadDoc('txt')">텍스트(.txt) 다운로드</button></p>
  <p class="note">한글 파일이 필요하면 Word(.docx) 파일을 한글에서 열어 다른 이름으로 저장하면 .hwp/.hwpx로 변환됩니다.</p>
- <div class="doc" id="doc">문서 종류와 포함 항목을 고른 뒤 문서 만들기를 눌러주세요. 생성된 문서는 담당자가 검수한 뒤 사용합니다.</div></div>`;
+ </div><div class="doc" id="doc">문서 종류와 포함 항목을 고른 뒤 문서 만들기를 눌러주세요. 생성된 문서는 담당자가 검수한 뒤 사용합니다.</div></div>`;
  if(data.tab=='stats'){const{from,to,label}=statRange();const rows=statRows();
   const cats={};rows.forEach(r=>cats[r.cat]=(cats[r.cat]||0)+1);
   const people={};rows.forEach(r=>{people[r.name]=people[r.name]||{};people[r.name][r.cat]=(people[r.name][r.cat]||0)+1});
@@ -400,10 +400,10 @@ function render(){
   <label>기준일</label><input type="date" value="${statDate}" onchange="statDate=this.value;render()">
   <p><b>${label} 실적</b> · ${from} ~ ${to} · 총 ${rows.length}건 · 대상자 ${Object.keys(people).length}명</p>
   <div class="doc"><table><tr><th>구분</th><th>건수</th></tr>
-  ${Object.entries(cats).map(([c,n])=>`<tr><td>${c}</td><td>${n}건</td></tr>`).join('')||'<tr><td colspan="2">이 기간에 기록이 없습니다.</td></tr>'}
+  ${Object.entries(cats).map(([c,n])=>`<tr><td>${esc(c)}</td><td>${n}건</td></tr>`).join('')||'<tr><td colspan="2">이 기간에 기록이 없습니다.</td></tr>'}
   </table></div>
   <h3>대상자별 실적</h3><div class="doc"><table><tr><th>대상자</th><th>내역</th><th>합계</th></tr>
-  ${Object.entries(people).map(([name,c])=>`<tr><td>${esc(name)}</td><td>${Object.entries(c).map(([k,n])=>`${k} ${n}건`).join(', ')}</td><td>${Object.values(c).reduce((a,b)=>a+b,0)}건</td></tr>`).join('')||'<tr><td colspan="3">-</td></tr>'}
+  ${Object.entries(people).map(([name,c])=>`<tr><td>${esc(name)}</td><td>${Object.entries(c).map(([k,n])=>`${esc(k)} ${n}건`).join(', ')}</td><td>${Object.values(c).reduce((a,b)=>a+b,0)}건</td></tr>`).join('')||'<tr><td colspan="3">-</td></tr>'}
   </table></div>
   <p><button onclick="downloadStats()">엑셀(CSV) 내려받기</button></p></div>`}
  if(data.tab=='help')v.innerHTML=`<div class="card"><h2>사용 안내</h2>
@@ -483,7 +483,7 @@ function importData(input){if(!currentUser)return alert('먼저 로그인해 주
    Object.keys(s).forEach(k=>{if(typeof s[k]!='string'&&!Array.isArray(s[k])&&typeof s[k]!='object')s[k]=String(s[k]??'')})});
   restored.students.forEach(s=>{(s.timeline||[]).forEach(r=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||''))r.date='';
-    if(!['관찰','상담','회의','프로그램','연계기관','보호자'].includes(r.type))r.type='상담';
+    if(!['관찰','상담','회의','프로그램','연계기관','보호자','가정·가족'].includes(r.type))r.type='상담';
     r.text=String(r.text||'')});
    if(s.plan)Object.values(s.plan).forEach(pl=>{if(pl&&pl.date&&!/^\d{4}-\d{2}-\d{2}$/.test(pl.date))pl.date=''})});
   if(restored.yearFilter&&!/^(전체|\d{4})$/.test(restored.yearFilter))restored.yearFilter='전체';
@@ -565,7 +565,10 @@ async function exportData(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
  a.download='withu-case-encrypted-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  alert('암호화된 백업 파일을 만들었어요. 파일 안에는 기록이 평문으로 들어 있지 않습니다. 백업 비밀번호를 따로 보관하세요.')}
-window.addEventListener('storage',e=>{if(currentUser&&e.key===dataKey())alert('다른 창에서 같은 아이디의 기록이 수정됐어요. 이 창을 새로고침한 뒤 다시 로그인해 주세요. 계속 입력하면 다른 창의 기록을 덮어쓸 수 있습니다.')});
+window._tabId=Math.random().toString(36).slice(2);
+try{const bc=new BroadcastChannel('withu-case-'+KEY);
+ bc.onmessage=e=>{if(currentUser&&e.data&&e.data.user===currentUser&&e.data.tab!==window._tabId)
+  alert('다른 창에서 같은 아이디의 기록이 수정됐어요. 이 창을 새로고침한 뒤 다시 로그인해 주세요. 계속 입력하면 다른 창의 기록을 덮어쓸 수 있습니다.')}}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 initLicense();
 </script></body></html>
