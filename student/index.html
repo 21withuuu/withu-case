@@ -40,12 +40,12 @@ body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{dis
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v13 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v14 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
 <p class="note">샘플 대상자는 가상 인물입니다. 실제 정보는 동의서 확인 후 입력하세요.</p>
-<button class="sub" onclick="exportData()">백업 파일 내보내기</button>
+<button class="sub" onclick="exportSelect()">백업 파일 내보내기</button>
 <p><label class="sub" style="display:inline-block;border:1px solid var(--purple);color:var(--purple);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px">백업 불러오기<input type="file" accept=".json" style="display:none" onchange="importData(this)"></label></p>
 <p><button class="sub" onclick="deleteStudent()">선택 대상자 삭제</button></p></div></aside>
 <section>
@@ -584,6 +584,18 @@ function downloadConsent(fmt){const el=document.querySelector('.consent-sheet');
 function printHtml(inner,title){const w=window.open('','_blank');
  w.document.write(`<html><head><meta charset="utf-8"><title>${title}</title><style>body{font-family:'Malgun Gothic',sans-serif;font-size:12pt;line-height:1.9;margin:20mm}h3{text-align:center}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}th{background:#f0e6f2}.signline{border-bottom:1px solid #333;display:inline-block;min-width:160px}</style></head><body>${inner}<script>window.onload=()=>window.print()<\/script></body></html>`);
  w.document.close()}
+function exportSelect(){
+ if(!currentUser)return alert('먼저 로그인해 주세요.');
+ let wrap=document.getElementById('exportWrap');if(wrap)wrap.remove();
+ wrap=document.createElement('div');wrap.id='exportWrap';
+ wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+ wrap.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px;max-width:420px;width:92%;max-height:85vh;overflow:auto">
+  <h3>백업 내보내기</h3><p>내보낼 대상자를 선택하세요.</p>
+  <label class="chk"><input type="checkbox" id="expAll" checked onchange="document.querySelectorAll('.expOne').forEach(x=>x.checked=this.checked)">전체 대상자</label>
+  ${data.students.map((s,i)=>`<label class="chk" style="display:block"><input type="checkbox" class="expOne" value="${i}" checked>${esc(s.name)}</label>`).join('')}
+  <p><button onclick="exportData()">선택한 대상자 내보내기</button>
+  <button class="sub" onclick="document.getElementById('exportWrap').remove()">취소</button></p></div>`;
+ document.body.appendChild(wrap)}
 async function exportData(){
  if(!currentUser)return alert('먼저 로그인해 주세요.');
  const pw=prompt('백업 파일 비밀번호를 정하세요. 이 비밀번호가 없으면 백업을 열 수 없습니다. (8자 이상 권장)');
@@ -594,7 +606,11 @@ async function exportData(){
  const salt=crypto.getRandomValues(new Uint8Array(16));
  const k=await deriveKey('backup:'+pw,salt);
  const iv=crypto.getRandomValues(new Uint8Array(12));
- const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(data)));
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify((()=>{
+   const sel=[...document.querySelectorAll('.expOne:checked')].map(x=>data.students[+x.value]);
+   const wrap=document.getElementById('exportWrap');if(wrap)wrap.remove();
+   if(!sel.length){alert('내보낼 대상자를 선택해 주세요.');throw new Error('none')}
+   return {...data,students:sel,cur:0}})())));
  const payload={format:'withu-encrypted-backup-v1',exportedAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),ct:b64(ct)};
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
  a.download='withu-case-encrypted-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
