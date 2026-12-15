@@ -40,7 +40,7 @@ body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{dis
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v14 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v15 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -590,9 +590,11 @@ function exportSelect(){
  wrap=document.createElement('div');wrap.id='exportWrap';
  wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
  wrap.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px;max-width:420px;width:92%;max-height:85vh;overflow:auto">
-  <h3>백업 내보내기</h3><p>내보낼 대상자를 선택하세요.</p>
-  <label class="chk"><input type="checkbox" id="expAll" checked onchange="document.querySelectorAll('.expOne').forEach(x=>x.checked=this.checked)">전체 대상자</label>
-  ${data.students.map((s,i)=>`<label class="chk" style="display:block"><input type="checkbox" class="expOne" value="${i}" checked>${esc(s.name)}</label>`).join('')}
+  <h3>백업 내보내기</h3><p>전체를 내보낼지, 일부만 선택해서 다른 데스크탑으로 옮길지 고르세요. 삭제가 아닙니다.</p>
+  <p><button onclick="document.querySelectorAll('.expOne').forEach(x=>x.checked=true);exportData()">전체 대상자 내보내기</button></p>
+  <p>또는 아래에서 옮길 대상자만 체크하세요.</p>
+  
+  ${data.students.map((s,i)=>`<label class="chk" style="display:block"><input type="checkbox" class="expOne" value="${i}">${esc(s.name)}</label>`).join('')}
   <p><button onclick="exportData()">선택한 대상자 내보내기</button>
   <button class="sub" onclick="document.getElementById('exportWrap').remove()">취소</button></p></div>`;
  document.body.appendChild(wrap)}
