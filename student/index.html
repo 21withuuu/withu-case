@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.poesis.kr"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ko"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#A764A9"><meta name="mobile-web-app-capable" content="yes"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.poesis.kr; worker-src 'self'; manifest-src 'self'; img-src data: 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>위드유 사례관리 프로그램 v1</title>
 <style>
 :root{--purple:#A764A9;--pink:#DDB6D5;--bg:#faf7fb;--ink:#2b2430;--line:#e5d9e8}
@@ -31,6 +31,7 @@ pre{white-space:pre-wrap;background:#fbf8fc;border:1px solid var(--line);border-
 .doc th,.doc td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
 .doc th{background:#f6ecf7;width:150px}
 .doc .sec{font-weight:700;margin-top:14px}
+.ghost{background:#fff;color:#A764A9;border:1px solid #A764A9}
 @media print{body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.consent-sheet{font-size:14px;line-height:1.9}.signline{border-bottom:1px solid #333;display:inline-block;min-width:180px}}
 .signline{border-bottom:1px solid #999;display:inline-block;min-width:180px}
 @media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
@@ -75,7 +76,7 @@ async function verifyKey(k){const p=parseKey(k);if(!p)return null;
  try{const pub=await crypto.subtle.importKey('jwk',LIC_PUB,{name:'Ed25519'},false,['verify']);
   const sig=Uint8Array.from(atob(p.sig.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
   const ok=await crypto.subtle.verify({name:'Ed25519'},pub,sig,new TextEncoder().encode(p.msg));
-  return ok?p:null}catch(e){return null}}
+  return ok?p:null}catch(e){return 'unsupported'}}
 function license(){const k=localStorage.getItem(KEY+'-license');
  if(licCache.key===k&&licCache.result)return licCache.result;
  const p=parseKey(k);
@@ -85,6 +86,7 @@ function license(){const k=localStorage.getItem(KEY+'-license');
  licCache={key:k,result:r,verified:true};return r}
 async function activate(){const k=document.getElementById('licKey').value.trim();
  const p=await verifyKey(k);
+ if(p==='unsupported')return alert('이 브라우저에서는 라이선스 확인 기능을 지원하지 않습니다. 브라우저를 최신 버전으로 업데이트해 주세요.');
  if(!p)return alert('라이선스 키가 올바르지 않습니다. 위드유에서 발급받은 키를 확인해 주세요.');
  localStorage.setItem(KEY+'-license',k);licCache={key:k,result:null,verified:true};
  render();alert('라이선스가 등록됐어요. 만료일 '+p.exp)}
@@ -100,11 +102,12 @@ function statRange(){const d=new Date(statDate+'T00:00:00');let a,b,label;
  else{a=new Date(d.getFullYear(),0,1);b=new Date(d.getFullYear(),11,31);label='연간'}
  const f=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');return{from:f(a),to:f(b),label}}
 function statRows(){const{from,to}=statRange();const rows=[];
- data.students.forEach(s=>(s.timeline||[]).forEach(r=>{if(r.date>=from&&r.date<=to)rows.push({name:s.name,date:r.date,cat:r.type||r.cat||'기타',text:r.text})}));
+ data.students.filter(s=>!s.name.includes('(가상)')).forEach(s=>(s.timeline||[]).forEach(r=>{if(r.date>=from&&r.date<=to)rows.push({name:s.name,date:r.date,cat:r.type||r.cat||'기타',text:r.text})}));
  return rows.sort((x,y)=>x.date<y.date?-1:1)}
 function downloadStats(){const{from,to,label}=statRange();const rows=statRows();
  const cats={};rows.forEach(r=>cats[r.cat]=(cats[r.cat]||0)+1);
- let csv='﻿구분,건수\n'+Object.entries(cats).map(([c,n])=>`${c},${n}`).join('\n')+'\n\n날짜,대상자,구분,내용\n'+rows.map(r=>[r.date,r.name,r.cat,'"'+(r.text||'').replace(/"/g,'""')+'"'].join(',')).join('\n');
+ const csvSafe=v=>{v=String(v??'');return /^[=+\-@]/.test(v)?"'"+v:v};
+ let csv='﻿구분,건수\n'+Object.entries(cats).map(([c,n])=>`${csvSafe(c)},${n}`).join('\n')+'\n\n날짜,대상자,구분,내용\n'+rows.map(r=>[r.date,csvSafe(r.name),csvSafe(r.cat),'"'+(r.text||'').replace(/"/g,'""')+'"'].join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
  a.download=`실적_${label}_${from}_${to}.csv`;a.click()}
 
@@ -170,6 +173,7 @@ function encryptSave(){
   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(snapshot));
   meta.data={iv:b64(iv),ct:b64(ct)};
   await vaultSet(user,JSON.stringify(meta));
+  try{new BroadcastChannel('withu-case-'+KEY).postMessage({user,tab:window._tabId})}catch(e){}
   if(currentUser==user)vaultMeta=meta;
   return true;
  }).catch(e=>{alert('기록을 저장하지 못했어요. 브라우저 저장 공간이 부족할 수 있습니다. 암호화 백업을 내보낸 뒤 오래된 기록 정리를 검토해 주세요.');return false});
@@ -231,7 +235,7 @@ async function doLogin(create){
   if(!stored)return alert('없는 아이디예요. 처음이면 새 아이디 만들기를 눌러 주세요.');
   vaultMeta=JSON.parse(stored);currentUser=id;
   try{masterKey=await unwrapMaster(id+':'+pw,vaultMeta.pwWrap);await decryptData()}
-  catch(e){currentUser=null;masterKey=null;vaultMeta=null;return alert('비밀번호가 맞지 않아요.')}
+  catch(e){currentUser=null;masterKey=null;vaultMeta=null;window._docText='';return alert('비밀번호가 맞지 않아요.')}
   localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-user-'+id);
   checkReadOnly();render()}}
 async function doRecover(){
@@ -242,11 +246,12 @@ async function doRecover(){
  if(!stored)return alert('없는 아이디예요.');
  vaultMeta=JSON.parse(stored);currentUser=id;
  try{masterKey=await unwrapMaster(id+':'+rec,vaultMeta.recWrap);await decryptData()}
- catch(e){currentUser=null;masterKey=null;vaultMeta=null;return alert('복구키가 맞지 않아요.')}
+ catch(e){currentUser=null;masterKey=null;vaultMeta=null;window._docText='';return alert('복구키가 맞지 않아요.')}
  const newPw=prompt('기록을 열었어요. 새 비밀번호를 입력하세요.');
- if(newPw){vaultMeta.pwWrap=await wrapMaster(id+':'+newPw);await encryptSave();alert('새 비밀번호로 바꿨어요.')}
+ if(newPw&&(newPw.length<8||!/[A-Za-z]/.test(newPw)||!/[0-9]/.test(newPw))){alert('새 비밀번호는 영문과 숫자를 포함해 8자 이상이어야 해요. 복구키로 다시 열어 설정해 주세요.')}
+ else if(newPw){vaultMeta.pwWrap=await wrapMaster(id+':'+newPw);await encryptSave();alert('새 비밀번호로 바꿨어요.')}
  render()}
-async function logout(){await encryptSave();currentUser=null;masterKey=null;vaultMeta=null;data={students:[sample()],cur:0,tab:'core',org:{type:'학교',name:''}};render()}
+async function logout(){await encryptSave();currentUser=null;masterKey=null;vaultMeta=null;window._docText='';data={students:[sample()],cur:0,tab:'core',org:{type:'학교',name:''}};render()}
 function render(){
  const lic=license();
  const side=document.getElementById('side');if(side)side.style.display=(lic.ok&&currentUser)?'':'none';
@@ -293,8 +298,8 @@ function render(){
  <div><label>구분</label><select id="ttype"><option>관찰</option><option>회의</option><option>보호자</option><option>프로그램</option><option>연계기관</option></select></div></div>
  <label>짧은 기록</label><textarea id="ttext" placeholder="예: 짧은 지시로 나누자 과제를 시작함"></textarea>
  <p><button onclick="addTl()">기록 추가</button></p>
- <label>연도별 보기</label><select onchange="data.yearFilter=this.value;save()"><option ${yf=='전체'?'selected':''}>전체</option>${years.map(y=>`<option ${yf==y?'selected':''}>${y}</option>`).join('')}</select>
- ${Object.keys(grouped).sort().reverse().map(y=>`<h2 style="margin-top:18px">${y}년 이력 (${grouped[y].length}건)</h2><div class="tl">${grouped[y].map(i=>`<div><b>${i.date}</b> <span class="tag">${i.type}</span> <button class="sub" onclick="editTl(${s.timeline.indexOf(i)})">수정</button> <button class="sub" onclick="delTl(${s.timeline.indexOf(i)})">삭제</button><p>${esc(i.text)}</p></div>`).join('')}</div>`).join('')||'<p>기록이 없습니다.</p>'}</div>`}
+ <label>연도별 보기</label><select onchange="data.yearFilter=this.value;save()"><option ${yf=='전체'?'selected':''}>전체</option>${years.map(y=>`<option ${yf==y?'selected':''}>${esc(y)}</option>`).join('')}</select>
+ ${Object.keys(grouped).sort().reverse().map(y=>`<h2 style="margin-top:18px">${esc(y)}년 이력 (${grouped[y].length}건)</h2><div class="tl">${grouped[y].map(i=>`<div><b>${esc(i.date)}</b> <span class="tag">${esc(i.type)}</span> <button class="sub" onclick="editTl(${s.timeline.indexOf(i)})">수정</button> <button class="sub" onclick="delTl(${s.timeline.indexOf(i)})">삭제</button><p>${esc(i.text)}</p></div>`).join('')}</div>`).join('')||'<p>기록이 없습니다.</p>'}</div>`}
  if(data.tab=='consent')v.innerHTML=`<div class="card"><div class="consent-sheet">
  <h2 style="text-align:center;font-size:18px;color:var(--ink)">개인정보 수집·이용 및 제공 동의서</h2>
  <p>${esc(data.org.name||'(기관명 미입력)')}은(는) 아동·청소년 통합지원 및 학습·정서 지원을 위해 아래와 같이 개인정보를 수집·이용합니다.</p>
@@ -319,6 +324,7 @@ function render(){
 <p style="margin-top:28px">아동명: <span class="signline">${esc(s.name)}</span> 생년월일: <span class="signline">${esc(s.birth||'')}</span> 성별: <span class="signline">${esc(s.gender||'')}</span></p>
  <p>보호자명: <span class="signline">${esc(s.guardian)}</span> 아동과의 관계: <span class="signline"></span></p>
  <p>보호자 서명: <span class="signline"></span> (서명 또는 인)</p>
+ <p>법정대리인(보호자) 성명: <span class="signline"></span> 서명: <span class="signline"></span></p>
  <p>날짜: <span class="signline">${esc(s.consent.date||'')}</span></p></div>
  <div class="noprint"><label class="chk"><input type="checkbox" ${s.consent.collect?'checked':''} onchange="st().consent.collect=this.checked;save()"> 수집·이용 동의 확인</label>
  <label class="chk"><input type="checkbox" ${s.consent.share?'checked':''} onchange="st().consent.share=this.checked;save()"> 외부 기관 제공 동의 확인</label>
@@ -405,7 +411,8 @@ function makeDoc(){const s=st(),type=document.getElementById('dtype').value;
  }
  window._docText=txt+'\n\n※ 담당자 검수 후 사용하세요.';
  document.getElementById('doc').innerHTML=html+'<p class="note">※ 담당자 검수 후 사용하세요.</p>'}
-function copyDoc(){navigator.clipboard.writeText(window._docText||document.getElementById('doc').innerText);alert('복사했어요.')}
+async function copyDoc(){try{await navigator.clipboard.writeText(window._docText||document.getElementById('doc').innerText);alert('복사했어요.')}
+ catch(e){alert('복사에 실패했어요. 문서 내용을 직접 선택해 복사해 주세요.')}}
 function importData(input){if(!currentUser)return alert('먼저 로그인해 주세요.');const file=input.files[0];if(!file)return;const r=new FileReader();
  r.onload=async()=>{try{const d=JSON.parse(r.result);let restored=null;
   if(d&&d.format=='withu-encrypted-backup-v1'){
@@ -422,6 +429,12 @@ function importData(input){if(!currentUser)return alert('먼저 로그인해 주
   restored.students.forEach(s=>{['birth'].forEach(k=>{if(s[k]&&!/^\d{4}-\d{2}-\d{2}$/.test(s[k]))s[k]=''});
    if(s.consent&&s.consent.date&&!/^\d{4}-\d{2}-\d{2}$/.test(s.consent.date))s.consent.date='';
    Object.keys(s).forEach(k=>{if(typeof s[k]!='string'&&!Array.isArray(s[k])&&typeof s[k]!='object')s[k]=String(s[k]??'')})});
+  restored.students.forEach(s=>{(s.timeline||[]).forEach(r=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||''))r.date='';
+    if(!['관찰','상담','회의','프로그램','연계기관','보호자'].includes(r.type))r.type='상담';
+    r.text=String(r.text||'')});
+   if(s.plan)Object.values(s.plan).forEach(pl=>{if(pl&&pl.date&&!/^\d{4}-\d{2}-\d{2}$/.test(pl.date))pl.date=''})});
+  if(restored.yearFilter&&!/^(전체|\d{4})$/.test(restored.yearFilter))restored.yearFilter='전체';
   data=restored;if(!data.org)data.org={type:'학교',name:''};if(data.cur==null||data.cur>=data.students.length)data.cur=0;
   const ok=await encryptSave();render();if(ok)alert('백업을 불러왔어요. 기록은 암호화되어 저장됩니다.');
  }catch(e){alert('백업을 불러오지 못했어요. 백업 비밀번호나 파일 형식을 확인해 주세요.')}};
