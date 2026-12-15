@@ -40,9 +40,9 @@ body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{dis
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v15 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v17 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
-<aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list"></div>
+<aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list" style="max-height:420px;overflow-y:auto;padding-right:4px"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
 <p class="note">샘플 대상자는 가상 인물입니다. 실제 정보는 동의서 확인 후 입력하세요.</p>
 <button class="sub" onclick="exportSelect()">백업 파일 내보내기</button>
@@ -66,7 +66,7 @@ function st(){return data.students[data.cur]}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 const TABS=[['core','코어 기록'],['timeline','타임라인'],['consent','개인정보 동의서'],['docs','자동 문서화'],['stats','실적 조회'],['help','사용 안내']];
 function renderList(q){q=(q||'').trim();
- const found=data.students.map((s,i)=>[s,i]).filter(([s])=>!q||s.name.includes(q)||(s.guardian||'').includes(q)||(s.address||'').includes(q)||(s.phone||'').includes(q));
+ const found=data.students.map((s,i)=>[s,i]).sort((a,b)=>a[0].name.localeCompare(b[0].name,'ko')).filter(([s])=>!q||s.name.includes(q)||(s.guardian||'').includes(q)||(s.address||'').includes(q)||(s.phone||'').includes(q));
  document.getElementById('list').innerHTML=found.length?found.map(([s,i])=>`<div class="student ${i==data.cur?'on':''}" onclick="data.cur=${i};save()"><b>${esc(s.name)}</b><br><small>${esc(s.grade)} ${esc(s.cls)}${s.birth?' · '+esc(s.birth):''}${s.gender?' · '+esc(s.gender):''}${s.address?' · '+esc(s.address):''}</small></div>`).join(''):'<p class="note">검색 결과가 없습니다.</p>'}
 const LIC_PUB={kty:'OKP',crv:'Ed25519',x:'StI7NGz8eDxUhYqFQ8ORqIrTWEWZnH6r3k7GOPoKvNo'};
 function localToday(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
