@@ -40,7 +40,7 @@ body{background:#fff}header,aside,.tabs,.noprint{display:none!important}main{dis
 .doc tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px}
 .doc th{display:none}.doc td{border:0;padding:4px 2px}}
 </style></head><body>
-<header><h1>위드유 사례관리</h1><span>데스크탑 v19 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
+<header><h1>위드유 사례관리</h1><span>데스크탑 v20 · 기록은 암호화되어 이 컴퓨터에만 저장됩니다</span></header>
 <main>
 <aside id="side" style="display:none"><div class="card"><h2>기관 설정</h2><div id="org"></div></div><div class="card"><h2>대상자 목록</h2><input id="search" placeholder="이름·거주지·전화번호 검색" oninput="renderList(this.value)" style="margin-bottom:10px"><div id="list" style="max-height:255px;overflow-y:auto;padding-right:4px"></div>
 <button onclick="addStudent()">+ 대상자 추가</button>
@@ -414,7 +414,7 @@ function render(){
  if(data.tab=='docs')v.innerHTML=`<div class="card"><div class="noprint"><h2>자동 문서화</h2>
  <label>문서 종류</label><select id="dtype" onchange="document.getElementById('hoWrap').style.display=this.value=='handover'?'block':'none'"><option value="home">가정 안내문 (쉬운 문장)</option><option value="official">기관 공문·내부 보고 문구</option><option value="referral">외부 기관 의뢰서</option><option value="handover">인수인계 요약</option></select>
  <div id="hoWrap" style="display:none"><label>인수인계 대상자 선택 (인수인계서일 때 여러 명 선택 가능)</label>
- ${data.students.map((x,i)=>`<label class="chk"><input type="checkbox" class="ho" value="${i}" ${i==data.cur?'checked':''}>${esc(x.name)}</label>`).join('')}
+ ${data.students.map((x,i)=>[x,i]).sort((a,b)=>a[0].name.localeCompare(b[0].name,'ko')).map(([x,i])=>`<label class="chk"><input type="checkbox" class="ho" value="${i}" ${i==data.cur?'checked':''}>${esc(x.name)}</label>`).join('')}
 </div> <label>포함 항목</label>${['goal','resources','basic','programs','feedback','timeline'].map(k=>`<label class="chk"><input type="checkbox" class="inc" value="${k}" checked>${({goal:'지원 목표',resources:'연계 자원',basic:'학습·발달 결과',programs:'진행 프로그램',feedback:'보호자 피드백',timeline:'최근 기록'})[k]}</label>`).join('')}
  <p><button onclick="makeDoc()">문서 만들기</button> <button class="sub" onclick="copyDoc()">복사하기</button> <button class="sub" onclick="window.print()">인쇄하기</button></p>
  <p><button class="sub" onclick="downloadDoc('docx')">Word(.docx) 다운로드</button>
